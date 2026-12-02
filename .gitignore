@@ -40,9 +40,11 @@ node_modules
 # Scratch directory of a review run. It never reaches a commit.
 tmp-audit/
 
-# Node dependencies, the built client library, and the built dashboard
+# Node dependencies, the built client library, the built dashboard, and the built explorer
 node_modules
 sdk/dist
 sdk/.test-build
 dashboard/.test-build
 dashboard/dist
+explorer/.test-build
+explorer/dist
