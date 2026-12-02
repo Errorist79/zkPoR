@@ -2,7 +2,8 @@
  * The machine-readable values of a page.
  *
  * A page writes each chain value as `<data value="raw" data-field="name">`.
- * A test reads them here and compares them with the values of the getters.
+ * The live check and the tests read them here and compare them with the
+ * values of the getters.
  */
 
 /** Every field of the markup, by name. A name that appears more than once keeps each value in order. */

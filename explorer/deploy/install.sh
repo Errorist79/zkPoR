@@ -22,13 +22,11 @@ SOURCE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 id zkpor-explorer >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin zkpor-explorer
 
-if [[ -d "$TARGET/.git" ]]; then
-  git -C "$TARGET" fetch --quiet origin "$REF"
-  git -C "$TARGET" checkout --quiet --detach FETCH_HEAD
-else
-  git clone --quiet "$REPOSITORY" "$TARGET"
-  git -C "$TARGET" checkout --quiet --detach "$REF"
-fi
+[[ -d "$TARGET/.git" ]] || git clone --quiet "$REPOSITORY" "$TARGET"
+# The ref can be a branch, a tag, or a commit, so the script fetches it and
+# checks out what the fetch found.
+git -C "$TARGET" fetch --quiet origin "$REF"
+git -C "$TARGET" checkout --quiet --detach FETCH_HEAD
 (cd "$TARGET" && npm ci --no-audit --no-fund && npm run build --workspace sdk && npm run build --workspace explorer)
 chown -R root:root "$TARGET"
 
