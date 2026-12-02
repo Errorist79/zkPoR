@@ -131,6 +131,38 @@ dt { color: var(--ink-2); font-size: 13px; }
 dd { margin: 0; overflow-wrap: anywhere; }
 .plain { list-style: none; margin: 0; padding: 0; }
 
+.record-nav { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 24px; }
+.record-nav a {
+  color: var(--ink-2);
+  text-decoration: none;
+  font-size: 14px;
+  line-height: 20px;
+  padding: 6px 12px;
+  border-radius: 8px;
+}
+.record-nav a:hover { color: var(--ink); background: var(--raised); }
+.record-nav a[aria-current="page"] { color: var(--ink); background: var(--raised); font-weight: 500; }
+.pager { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 16px; font-size: 14px; }
+.table-scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th {
+  text-align: left;
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--ink-2);
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+td {
+  padding: 8px 12px 8px 0;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+tbody tr:last-child td { border-bottom: 0; }
+th.number, td.number { text-align: right; }
+td .figure { font-weight: 400; }
+
 .grid-main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .grid-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-bottom: 12px; }

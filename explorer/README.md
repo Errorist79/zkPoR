@@ -36,9 +36,41 @@ A reverse proxy on the same machine publishes it.
 | `/` | the form that opens an asset page, and the list of the recorded registries |
 | `/open?registry=C...&asset=C...` | a redirect to the asset page |
 | `/registries/{registry}/assets/{asset}` | the asset page |
+| `.../attestations?from={id}` | one page of attestation entries, from the first ID; no `from` gives the newest page |
+| `.../attestations/{id}` | one attestation entry |
+| `.../observations?from={id}` | one page of reserve observation entries |
+| `.../observations/{id}` | one reserve observation entry |
+| `.../disputes` | the dispute lookup form |
+| `.../disputes?target={id}&identifier=0x...` | a redirect to the dispute page |
+| `.../attestations/{target}/disputes/{identifier}` | one dispute |
 
-A registry and an asset are contract addresses in their canonical form.
-Each record has one URL, so a link stays valid.
+In the table, `...` is the path of the asset page.
+
+A registry and an asset are contract addresses in their canonical form. An ID
+is a decimal number from 1, with no leading zero. A dispute identifier in a path
+is `0x` and 64 lowercase hexadecimal digits. Each record has one URL, so a link
+stays valid for as long as the registry keeps the record.
+
+A list page shows ten entries in ascending ID order. The page of a full range
+always shows the same entries, because the registry never changes a stored
+entry.
+
+## The dispute lookup
+
+The registry stores a dispute under the asset, the target attestation ID, and
+the dispute identifier. It has no getter that lists disputes. The explorer
+therefore finds one dispute by that exact key and does not claim to list every
+dispute.
+
+The form accepts `0x` and 1 to 64 hexadecimal digits in either case, and it
+redirects to the canonical address. The dispute page states the status at the
+ledger of the read:
+
+- `Open` at or before the deadline ledger: the authority can still answer.
+- `Open` after the deadline: any account can send the resolution transaction.
+- `Answered`: the authority proved the identifier under the target root.
+- `OmissionProven`: the registry recorded no answer by the deadline ledger. This
+  is a protocol outcome and not a cryptographic proof of omission.
 
 ## The asset page
 
@@ -123,8 +155,8 @@ therefore cannot appear current.
 |--------|---------|
 | 200 | the page shows the records that the registry returned |
 | 303 | the form redirects to the stable address of a page |
-| 400 | the address is not valid, or the form names a registry that the deployments file does not record; the explorer read nothing |
-| 404 | no such page, a registry that the deployments file does not record, or a record that the registry answered as absent |
+| 400 | the address or the query is not valid, or the form names a registry that the deployments file does not record; the explorer read nothing |
+| 404 | no such page, a registry that the deployments file does not record, an asset without an entry, an ID after the last entry, or a dispute key that holds no dispute |
 | 405 | a method other than GET or HEAD |
 | 500 | the explorer failed for a reason that no read describes; the page shows no record |
 | 503 | the endpoint failed, or it serves another network; the page shows no record |

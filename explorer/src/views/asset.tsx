@@ -10,8 +10,11 @@ import { ATTESTATION_MAX_AGE_LEDGERS, groupedDigits, solvencyLapsed } from "@zkp
 import type { StoredAttestation, StoredReserveObservation } from "@zkpor/sdk";
 import { SECTION_IDS } from "../constants.js";
 import type { AssetView, NamedRead, NetworkIdentity, RegistryIdentity } from "../model.js";
+import type { AssetKey } from "../paths.js";
+import { attestationPath, attestationsPath, observationsPath } from "../paths.js";
 import { Layout } from "./layout.js";
-import { Field, Hash, Identifier, NoValue, Quantity, ReadStamp } from "./parts.js";
+import { Field, Hash, Identifier, NoValue, ReadStamp } from "./parts.js";
+import { AssetNav, AttestationFields, Coverage, ObservationFields, RecordHead, keyOf } from "./records.js";
 
 /** The latest ledger of every read of the page. */
 function pageLedger(view: AssetView): number {
@@ -25,43 +28,6 @@ function pageLedger(view: AssetView): number {
   return reads.reduce(
     (latest, read) => (read !== undefined && read.kind !== "unavailable" ? Math.max(latest, read.ledger) : latest),
     view.entry.ledger,
-  );
-}
-
-/** The two figures and a bar that sets them against each other. */
-function Coverage(input: { attestation: StoredAttestation }) {
-  const { totalLiabilities, reserveSum } = input.attestation;
-  const larger = totalLiabilities > reserveSum ? totalLiabilities : reserveSum;
-  // The bar widths are per mille of the larger figure. The ratio stays in
-  // integer arithmetic, because the figures exceed the safe range of a number.
-  const width = (value: bigint) => (larger === 0n ? 0 : Number((value * 1000n) / larger) / 10);
-  const reaches = reserveSum >= totalLiabilities;
-  return (
-    <div className="coverage">
-      <div className="figures">
-        <div>
-          <p className="label">Total liabilities under the attested root</p>
-          <Quantity name="latest_attestation.total_liabilities" value={totalLiabilities} className="figure large" />
-        </div>
-        <div>
-          <p className="label">Reserves that the registry read</p>
-          <Quantity name="latest_attestation.reserve_sum" value={reserveSum} className="figure large" />
-        </div>
-      </div>
-      <svg className="bars" viewBox="0 0 100 20" preserveAspectRatio="none" role="img" aria-label="Liabilities and reserves at one scale">
-        <rect className="bar-liabilities" x="0" y="0" height="8" width={width(totalLiabilities)} />
-        <rect className={reaches ? "bar-reach" : "bar-short"} x="0" y="12" height="8" width={width(reserveSum)} />
-      </svg>
-      <p className={reaches ? "reach" : "short"}>
-        {reaches
-          ? "The reserves reach the liabilities in this attestation"
-          : "The reserves fall short of the liabilities in this attestation"}
-      </p>
-      <p className="note">
-        The explorer makes this comparison from the two numbers of one record. The registry records both numbers and
-        compares neither.
-      </p>
-    </div>
   );
 }
 
@@ -123,35 +89,20 @@ function AttestationSection(input: { view: AssetView; readLedger: number }) {
       ) : (
         <>
           <p className="lead">
-            Attestation <Identifier name="latest_attestation.attestation_id" value={latest.value.attestationId} /> of{" "}
-            <Identifier name="attestation_count" value={count.value} />{" "}
+            <a href={attestationPath(keyOf(input.view), latest.value.attestationId)}>
+              Attestation <Identifier name="latest_attestation.attestation_id" value={latest.value.attestationId} />
+            </a>{" "}
+            of <Identifier name="attestation_count" value={count.value} />{" "}
             <ReadStamp ledger={latest.ledger} call="get_attestation" />
           </p>
-          <Coverage attestation={latest.value} />
-          <dl>
-            <dt>Snapshot ledger of the liabilities</dt>
-            <dd>
-              <Identifier name="latest_attestation.snapshot_ledger" value={latest.value.snapshotLedger} />
-            </dd>
-            <dt>Ledger of the reserve read</dt>
-            <dd>
-              <Identifier name="latest_attestation.attested_ledger" value={latest.value.attestedLedger} />
-            </dd>
-            <dt>Solvency claim</dt>
-            <dd>
-              <ClaimStatus attestation={latest.value} readLedger={input.readLedger} slotEmpty={slotEmpty} />
-            </dd>
-            <dt>Liabilities root</dt>
-            <dd>
-              <Hash name="latest_attestation.final_root" value={latest.value.finalRoot} />
-            </dd>
-            <dt>Context hash</dt>
-            <dd>
-              <Hash name="latest_attestation.context_hash" value={latest.value.contextHash} />
-            </dd>
-          </dl>
-          <p className="note">
-            The registry verified the proof in the attestation transaction. The explorer does not verify it again.
+          <Coverage attestation={latest.value} prefix="latest_attestation" />
+          <AttestationFields
+            attestation={latest.value}
+            prefix="latest_attestation"
+            claim={<ClaimStatus attestation={latest.value} readLedger={input.readLedger} slotEmpty={slotEmpty} />}
+          />
+          <p>
+            <a href={attestationsPath(keyOf(input.view))}>All attestation entries</a>
           </p>
         </>
       )}
@@ -159,62 +110,8 @@ function AttestationSection(input: { view: AssetView; readLedger: number }) {
   );
 }
 
-/** The fields of one stored observation. */
-function Observation(input: {
-  prefix: string;
-  observation: StoredReserveObservation;
-  ledger: number;
-  currentReserveSetHash: bigint;
-}) {
-  const { observation, prefix } = input;
-  return (
-    <>
-      <p className="lead">
-        Observation <Identifier name={`${prefix}.observation_id`} value={observation.observationId} />{" "}
-        <ReadStamp ledger={input.ledger} call="get_observation" />
-      </p>
-      <dl>
-        <dt>Reserves observed</dt>
-        <dd>
-          <Quantity name={`${prefix}.observed_sum`} value={observation.observedSum} />
-        </dd>
-        <dt>Observed at ledger</dt>
-        <dd>
-          <Identifier name={`${prefix}.observed_ledger`} value={observation.observedLedger} />
-        </dd>
-        <dt>Baseline attestation</dt>
-        <dd>
-          {observation.attestationId === undefined ? (
-            <Field name={`${prefix}.attestation_id`} raw="none">
-              None. The reserve set had no attestation, so no comparison occurred
-            </Field>
-          ) : (
-            <Identifier name={`${prefix}.attestation_id`} value={observation.attestationId} />
-          )}
-        </dd>
-        <dt>Below baseline</dt>
-        <dd>
-          <Field
-            name={`${prefix}.below_attested`}
-            raw={String(observation.belowAttested)}
-            className={observation.belowAttested ? "low" : undefined}
-          >
-            {observation.belowAttested ? "Yes" : "No"}
-          </Field>
-        </dd>
-        <dt>Reserve set hash</dt>
-        <dd>
-          <Hash name={`${prefix}.reserve_set_hash`} value={observation.reserveSetHash} />
-          {observation.reserveSetHash === input.currentReserveSetHash ? null : (
-            <span className="note block">An earlier reserve set. The current entry holds another one.</span>
-          )}
-        </dd>
-      </dl>
-    </>
-  );
-}
-
 function ObservationCard(input: {
+  assetKey: AssetKey;
   title: string;
   prefix: string;
   read: NamedRead<StoredReserveObservation> | undefined;
@@ -228,7 +125,8 @@ function ObservationCard(input: {
       {read === undefined ? (
         <p className="muted">{input.none}</p>
       ) : read.kind === "available" ? (
-        <Observation
+        <ObservationFields
+          assetKey={input.assetKey}
           prefix={input.prefix}
           observation={read.value}
           ledger={read.ledger}
@@ -263,6 +161,7 @@ function ObservationsSection(input: { view: AssetView }) {
           </p>
           <div className="pair">
             <ObservationCard
+              assetKey={keyOf(input.view)}
               title="Latest observation"
               prefix="latest_observation"
               read={latest}
@@ -270,6 +169,7 @@ function ObservationsSection(input: { view: AssetView }) {
               currentReserveSetHash={reserveSetHash}
             />
             <ObservationCard
+              assetKey={keyOf(input.view)}
               title="First low observation"
               prefix="first_low_observation"
               read={firstLow}
@@ -279,6 +179,9 @@ function ObservationsSection(input: { view: AssetView }) {
           </div>
           <p className="note">
             The first low marker stays set after every later observation, attestation, and reserve change
+          </p>
+          <p>
+            <a href={observationsPath(keyOf(input.view))}>All observation entries</a>
           </p>
         </>
       )}
@@ -459,16 +362,8 @@ export function AssetPage(input: { view: AssetView }) {
   const readLedger = pageLedger(view);
   return (
     <Layout title={`Asset ${view.asset}`} network={view.network.name}>
-      <div className="page-head">
-        <h1>Asset record</h1>
-        <p className="subject">
-          <code>{view.asset}</code>
-        </p>
-        <p className="muted">
-          At registry <code>{view.registry.generation.registry}</code> on {view.network.name}. Read at ledger{" "}
-          {readLedger}.
-        </p>
-      </div>
+      <RecordHead title="Asset record" assetKey={keyOf(view)} network={view.network.name} readLedger={readLedger} />
+      <AssetNav assetKey={keyOf(view)} current="asset" />
       <div className="grid-main">
         <AttestationSection view={view} readLedger={readLedger} />
         <LedgerLine view={view} readLedger={readLedger} />

@@ -88,6 +88,7 @@ export function registeredAsset(changes: Partial<FakeAsset> = {}): FakeAsset {
       observation(3n),
     ],
     status: { observationCount: 3n, firstLowObservation: 2n },
+    disputes: [],
     ...changes,
   };
 }

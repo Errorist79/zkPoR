@@ -8,14 +8,25 @@
 
 import type { ReactElement } from "react";
 import { generationsNewestFirst } from "@zkpor/sdk";
-import { CACHE_CONTROL, CONTENT_SECURITY_POLICY, OPEN_FIELDS } from "./constants.js";
-import type { Location } from "./paths.js";
-import { assetPath, contractAddressProblem, locate } from "./paths.js";
-import { readAssetView, recordedRegistry } from "./reads.js";
-import type { Reader } from "./reads.js";
+import { CACHE_CONTROL, CONTENT_SECURITY_POLICY, OPEN_FIELDS, QUERY_FIELDS } from "./constants.js";
+import type { AssetKey, Location } from "./paths.js";
+import { assetPath, contractAddressProblem, disputePath, locate, recordId, typedIdentifier } from "./paths.js";
+import {
+  readAssetView,
+  readAttestationEntries,
+  readAttestationEntry,
+  readDispute,
+  readObservationEntries,
+  readObservationEntry,
+  recordedRegistry,
+} from "./reads.js";
+import type { Outcome, Reader } from "./reads.js";
+import type { RegistryIdentity } from "./model.js";
 import { renderPage } from "./render.js";
 import { STYLESHEET } from "./style.js";
 import { AssetPage } from "./views/asset.js";
+import { DisputeLookupPage, DisputePage } from "./views/dispute.js";
+import { AttestationEntryPage, AttestationsPage, ObservationEntryPage, ObservationsPage } from "./views/entries.js";
 import { Home } from "./views/home.js";
 import { Statement } from "./views/layout.js";
 
@@ -77,43 +88,111 @@ function open(reader: Reader, query: URLSearchParams): ExplorerResponse {
   if (problem !== undefined) {
     return page(400, <Home network={network} newestFirst={generationsNewestFirst(reader.deploymentsText, network)} reason={problem} />);
   }
-  const location = assetPath(registry, asset);
+  return seeOther(assetPath({ registry, asset }));
+}
+
+function seeOther(location: string): ExplorerResponse {
   return { status: 303, contentType: "text/plain; charset=utf-8", body: `${location}\n`, location };
 }
 
-async function asset(reader: Reader, registry: string, assetAddress: string): Promise<ExplorerResponse> {
+function refused(reader: Reader, title: string, reason: string, status: number): ExplorerResponse {
+  return page(status, <Statement kind="refused" title={title} network={reader.config.network} reason={reason} />);
+}
+
+/** The registry record of a page, or the answer that refuses a registry the deployments file does not record. */
+function identityOf(reader: Reader, key: AssetKey): RegistryIdentity | ExplorerResponse {
+  return (
+    recordedRegistry(reader, key.registry) ??
+    refused(
+      reader,
+      "Registry not recorded",
+      `The deployments file of this explorer records no registry ${key.registry} on ${reader.config.network}.`,
+      404,
+    )
+  );
+}
+
+/**
+ * The answer for one record page.
+ *
+ * A found record is a page. The other outcomes are statements, and each one
+ * says whether the registry answered or the read failed.
+ */
+async function record<T>(
+  reader: Reader,
+  key: AssetKey,
+  title: string,
+  read: (identity: RegistryIdentity) => Promise<Outcome<T>>,
+  render: (value: T) => ReactElement,
+): Promise<ExplorerResponse> {
   const network = reader.config.network;
-  const identity = recordedRegistry(reader, registry);
-  if (identity === undefined) {
-    return page(
-      404,
-      <Statement
-        kind="refused"
-        title="Registry not recorded"
-        network={network}
-        reason={`The deployments file of this explorer records no registry ${registry} on ${network}.`}
-      />,
-    );
+  const identity = identityOf(reader, key);
+  if ("status" in identity) {
+    return identity;
   }
-  const outcome = await readAssetView(reader, identity, assetAddress);
-  if (outcome.kind === "unavailable") {
-    return page(
-      503,
-      <Statement kind="unavailable" title="Asset record unavailable" network={network} reason={outcome.reason} />,
-    );
+  const outcome = await read(identity);
+  switch (outcome.kind) {
+    case "found":
+      return page(200, render(outcome.value));
+    case "unavailable":
+      return page(503, <Statement kind="unavailable" title={`${title} unavailable`} network={network} reason={outcome.reason} />);
+    case "not-registered":
+      return page(
+        404,
+        <Statement
+          kind="absent"
+          title="Asset not registered"
+          network={network}
+          reason={`The registry ${key.registry} held no entry for the asset ${key.asset} at ledger ${outcome.ledger}.`}
+        />,
+      );
+    case "missing":
+      return page(
+        404,
+        <Statement kind="absent" title={`${title} not found`} network={network} reason={`${outcome.reason}, at ledger ${outcome.ledger}.`} />,
+      );
   }
-  if (outcome.kind === "not-registered") {
-    return page(
-      404,
-      <Statement
-        kind="absent"
-        title="Asset not registered"
-        network={network}
-        reason={`The registry ${registry} held no entry for the asset ${assetAddress} at ledger ${outcome.ledger}.`}
-      />,
-    );
+}
+
+/** The first identifier of a list page, or nothing for the newest page. */
+function fromOf(query: URLSearchParams): bigint | string | undefined {
+  const text = query.get(QUERY_FIELDS.from);
+  return text === null ? undefined : recordId("first ID of the page", text);
+}
+
+/**
+ * The dispute lookup.
+ *
+ * With no query it shows the form. With a valid query it redirects to the
+ * stable address of the dispute. It reads nothing from the network in any case.
+ */
+function lookup(reader: Reader, key: AssetKey, query: URLSearchParams): ExplorerResponse {
+  const targetText = query.get(QUERY_FIELDS.target)?.trim();
+  const identifierText = query.get(QUERY_FIELDS.identifier)?.trim();
+  let reason: string | undefined;
+  if (targetText !== undefined || identifierText !== undefined) {
+    const target = recordId("target attestation ID", targetText ?? "");
+    const identifier = typedIdentifier(identifierText ?? "");
+    if (typeof target === "bigint" && typeof identifier === "bigint") {
+      const identity = identityOf(reader, key);
+      return "status" in identity ? identity : seeOther(disputePath(key, target, identifier));
+    }
+    reason = typeof target === "string" ? target : typeof identifier === "string" ? identifier : undefined;
   }
-  return page(200, <AssetPage view={outcome.view} />);
+  const identity = identityOf(reader, key);
+  if ("status" in identity) {
+    return identity;
+  }
+  return page(
+    reason === undefined ? 200 : 400,
+    <DisputeLookupPage
+      network={reader.config.network}
+      assetKey={key}
+      reason={reason}
+      target={targetText}
+      identifier={identifierText}
+    />,
+  );
 }
 
 async function answer(
@@ -139,7 +218,32 @@ async function answer(
     case "open":
       return open(reader, query);
     case "asset":
-      return asset(reader, location.registry, location.asset);
+      return record(reader, location, "Asset record", (identity) => readAssetView(reader, identity, location.asset), (view) => (
+        <AssetPage view={view} />
+      ));
+    case "attestations":
+    case "observations": {
+      const from = fromOf(query);
+      if (typeof from === "string") {
+        return refused(reader, "Invalid page", `The page address is not valid: ${from}.`, 400);
+      }
+      return location.kind === "attestations"
+        ? record(reader, location, "Attestation entries", (identity) =>
+            readAttestationEntries(reader, identity, location.asset, from), (view) => <AttestationsPage view={view} />)
+        : record(reader, location, "Observation entries", (identity) =>
+            readObservationEntries(reader, identity, location.asset, from), (view) => <ObservationsPage view={view} />);
+    }
+    case "attestation":
+      return record(reader, location, "Attestation", (identity) =>
+        readAttestationEntry(reader, identity, location.asset, location.id), (view) => <AttestationEntryPage view={view} />);
+    case "observation":
+      return record(reader, location, "Observation", (identity) =>
+        readObservationEntry(reader, identity, location.asset, location.id), (view) => <ObservationEntryPage view={view} />);
+    case "disputes":
+      return lookup(reader, location, query);
+    case "dispute":
+      return record(reader, location, "Dispute", (identity) =>
+        readDispute(reader, identity, location.asset, location.target, location.identifier), (view) => <DisputePage view={view} />);
     case "invalid":
       return page(
         400,

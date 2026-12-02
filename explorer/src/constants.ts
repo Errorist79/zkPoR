@@ -46,7 +46,28 @@ export const ROUTES = {
   style: "/style.css",
   registries: "registries",
   assets: "assets",
+  attestations: "attestations",
+  observations: "observations",
+  disputes: "disputes",
 } as const;
+
+/** The query fields of the record pages. */
+export const QUERY_FIELDS = {
+  /** The first identifier of one page of entries. */
+  from: "from",
+  /** The target attestation ID of a dispute lookup. */
+  target: "target",
+  /** The identifier of a dispute lookup. */
+  identifier: "identifier",
+} as const;
+
+/**
+ * The entries on one page of a list.
+ *
+ * Each entry costs one simulated read, so the page stays small. The SDK limit
+ * for one history read is larger.
+ */
+export const ENTRY_PAGE_SIZE = 10;
 
 /** The number of characters of a contract address in its text form. */
 export const CONTRACT_ADDRESS_LENGTH = 56;
@@ -70,4 +91,7 @@ export const SECTION_IDS = {
   observations: "observations",
   ledgerLine: "ledger-line",
   registration: "registration",
+  entries: "entries",
+  entry: "entry",
+  dispute: "dispute",
 } as const;

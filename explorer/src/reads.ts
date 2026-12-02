@@ -16,18 +16,35 @@ import {
   readAttestationCount,
   readObservationStatus,
   readStoredAttestation,
+  readStoredAttestationHistory,
+  readStoredDispute,
   readStoredObservation,
+  readStoredObservationHistory,
+  toHex,
 } from "@zkpor/sdk";
-import type { NetworkConfig, ReadOptions, RpcServer, StoredReadOptions } from "@zkpor/sdk";
+import type {
+  NetworkConfig,
+  ReadOptions,
+  RpcServer,
+  StoredAttestation,
+  StoredReadOptions,
+  StoredReserveObservation,
+} from "@zkpor/sdk";
+import { ENTRY_PAGE_SIZE } from "./constants.js";
 import type { Log } from "./log.js";
 import type {
   AssetView,
   AttestationSummary,
+  DisputeView,
+  EntriesView,
+  EntryView,
   NamedRead,
   NetworkIdentity,
   ObservationSummary,
   Read,
+  RecordContext,
   RegistryIdentity,
+  Unavailable,
 } from "./model.js";
 
 /** Everything that the explorer needs to read the chain. */
@@ -40,11 +57,17 @@ export interface Reader {
   readonly log: Log;
 }
 
-/** The answer about one asset page. */
-export type AssetOutcome =
-  | { readonly kind: "registered"; readonly view: AssetView }
+/**
+ * The answer about one record page.
+ *
+ * `missing` means that the registry answered that the requested record does
+ * not exist, and the reason says what does exist.
+ */
+export type Outcome<T> =
+  | { readonly kind: "found"; readonly value: T }
   | { readonly kind: "not-registered"; readonly ledger: number }
-  | { readonly kind: "unavailable"; readonly reason: string };
+  | { readonly kind: "missing"; readonly ledger: number; readonly reason: string }
+  | Unavailable;
 
 /**
  * The registry record of the deployments file, or nothing.
@@ -192,28 +215,45 @@ async function readObservations(reader: Reader, registry: string, asset: string)
   return { status, latest, firstLow };
 }
 
+/** The network check that every record page runs first, as a read result. */
+async function checkedNetwork(reader: Reader, registry: string): Promise<NetworkIdentity | Unavailable> {
+  try {
+    return await readNetworkIdentity(reader);
+  } catch (cause) {
+    if (!(cause instanceof InfrastructureError)) {
+      throw cause;
+    }
+    reader.log({ event: "chain.failed", call: "getNetwork", registry, error: cause.message });
+    return { kind: "unavailable", reason: cause.message };
+  }
+}
+
+/** The context of a record page: the checked network, the registry, and the asset. */
+async function contextOf(
+  reader: Reader,
+  registry: RegistryIdentity,
+  asset: string,
+): Promise<RecordContext | Unavailable> {
+  const network = await checkedNetwork(reader, registry.generation.registry);
+  return "kind" in network ? network : { network, registry, asset };
+}
+
 /** Reads everything that the page of one asset shows. */
 export async function readAssetView(
   reader: Reader,
   registry: RegistryIdentity,
   asset: string,
-): Promise<AssetOutcome> {
-  let network: NetworkIdentity;
-  try {
-    network = await readNetworkIdentity(reader);
-  } catch (cause) {
-    if (!(cause instanceof InfrastructureError)) {
-      throw cause;
-    }
-    reader.log({ event: "chain.failed", call: "getNetwork", registry: registry.generation.registry, error: cause.message });
-    return { kind: "unavailable", reason: cause.message };
+): Promise<Outcome<AssetView>> {
+  const context = await contextOf(reader, registry, asset);
+  if ("kind" in context) {
+    return context;
   }
   const address = registry.generation.registry;
   const entry = await ledgered(reader, "entry", address, (options) =>
     readAssetRecord(reader.server, reader.config, options, address, asset),
   );
   if (entry.kind === "unavailable") {
-    return { kind: "unavailable", reason: entry.reason };
+    return entry;
   }
   if (entry.kind === "absent") {
     return { kind: "not-registered", ledger: entry.ledger };
@@ -223,14 +263,235 @@ export async function readAssetView(
     readObservations(reader, address, asset),
   ]);
   return {
-    kind: "registered",
-    view: {
-      network,
-      registry,
-      asset,
-      entry: { value: entry.value, ledger: entry.ledger },
-      attestations,
-      observations,
+    kind: "found",
+    value: { ...context, entry: { value: entry.value, ledger: entry.ledger }, attestations, observations },
+  };
+}
+
+/** How one kind of stored entry reads: its count, one record, and one bounded range. */
+interface EntryKind<T> {
+  readonly name: string;
+  readonly countCall: string;
+  readonly recordCall: string;
+  readonly count: (options: StoredReadOptions) => Promise<bigint | undefined>;
+  readonly record: (id: bigint, options: StoredReadOptions) => Promise<T | undefined>;
+  readonly range: (startId: bigint, options: StoredReadOptions) => Promise<{ items: readonly T[]; totalCount: bigint }>;
+}
+
+function attestationKind(reader: Reader, registry: string, asset: string): EntryKind<StoredAttestation> {
+  return {
+    name: "attestation",
+    countCall: "attestation_count",
+    recordCall: "get_attestation",
+    count: (options) => readAttestationCount(reader.config, registry, asset, options),
+    record: (id, options) => readStoredAttestation(reader.config, registry, asset, id, options),
+    range: async (startId, options) => {
+      const page = await readStoredAttestationHistory(reader.config, registry, asset, {
+        ...options,
+        startId,
+        count: ENTRY_PAGE_SIZE,
+      });
+      return { items: page.attestations, totalCount: page.totalCount };
     },
   };
+}
+
+function observationKind(reader: Reader, registry: string, asset: string): EntryKind<StoredReserveObservation> {
+  return {
+    name: "observation",
+    countCall: "observation_status",
+    recordCall: "get_observation",
+    count: async (options) =>
+      (await readObservationStatus(reader.config, registry, asset, options))?.observationCount,
+    record: (id, options) => readStoredObservation(reader.config, registry, asset, id, options),
+    range: async (startId, options) => {
+      const page = await readStoredObservationHistory(reader.config, registry, asset, {
+        ...options,
+        startId,
+        count: ENTRY_PAGE_SIZE,
+      });
+      return { items: page.observations, totalCount: page.totalCount };
+    },
+  };
+}
+
+/** The count of one kind of entry, read before a page or an entry, as an outcome on failure. */
+async function countOf<T>(reader: Reader, registry: string, kind: EntryKind<T>): Promise<Read<bigint>> {
+  return ledgered(reader, kind.countCall, registry, kind.count);
+}
+
+/**
+ * Reads one page of entries.
+ *
+ * A page without a first identifier is the newest page. The count is read
+ * first, so the page can say how many entries exist when it shows none.
+ */
+async function readEntries<T>(
+  reader: Reader,
+  registry: RegistryIdentity,
+  asset: string,
+  from: bigint | undefined,
+  kindOf: (reader: Reader, registry: string, asset: string) => EntryKind<T>,
+): Promise<Outcome<EntriesView<T>>> {
+  const context = await contextOf(reader, registry, asset);
+  if ("kind" in context) {
+    return context;
+  }
+  const address = registry.generation.registry;
+  const kind = kindOf(reader, address, asset);
+  const count = await countOf(reader, address, kind);
+  if (count.kind === "unavailable") {
+    return count;
+  }
+  if (count.kind === "absent") {
+    return { kind: "not-registered", ledger: count.ledger };
+  }
+  const size = BigInt(ENTRY_PAGE_SIZE);
+  if (from === undefined && count.value === 0n) {
+    return { kind: "found", value: { ...context, count: 0n, from: 1n, entries: [], ledger: count.ledger } };
+  }
+  const start = from ?? (count.value > size ? count.value - size + 1n : 1n);
+  if (start > count.value) {
+    return {
+      kind: "missing",
+      ledger: count.ledger,
+      reason: `The registry holds ${count.value} ${kind.name} entries for this asset, so no page starts at ID ${start}`,
+    };
+  }
+  const range = await ledgered(reader, kind.recordCall, address, (options) => kind.range(start, options));
+  if (range.kind === "unavailable") {
+    return range;
+  }
+  if (range.kind === "absent") {
+    return { kind: "unavailable", reason: `the registry answered that the ${kind.name} range is absent` };
+  }
+  return {
+    kind: "found",
+    value: { ...context, count: range.value.totalCount, from: start, entries: range.value.items, ledger: range.ledger },
+  };
+}
+
+/** Reads one page of attestation entries. */
+export function readAttestationEntries(
+  reader: Reader,
+  registry: RegistryIdentity,
+  asset: string,
+  from?: bigint,
+): Promise<Outcome<EntriesView<StoredAttestation>>> {
+  return readEntries(reader, registry, asset, from, attestationKind);
+}
+
+/** Reads one page of observation entries. */
+export function readObservationEntries(
+  reader: Reader,
+  registry: RegistryIdentity,
+  asset: string,
+  from?: bigint,
+): Promise<Outcome<EntriesView<StoredReserveObservation>>> {
+  return readEntries(reader, registry, asset, from, observationKind);
+}
+
+/** Reads one stored entry by its identifier, with the count beside it. */
+async function readEntry<T>(
+  reader: Reader,
+  registry: RegistryIdentity,
+  asset: string,
+  id: bigint,
+  kindOf: (reader: Reader, registry: string, asset: string) => EntryKind<T>,
+): Promise<Outcome<EntryView<T>>> {
+  const context = await contextOf(reader, registry, asset);
+  if ("kind" in context) {
+    return context;
+  }
+  const address = registry.generation.registry;
+  const kind = kindOf(reader, address, asset);
+  const [count, record] = await Promise.all([
+    countOf(reader, address, kind),
+    ledgered(reader, kind.recordCall, address, (options) => kind.record(id, options)),
+  ]);
+  if (count.kind === "unavailable") {
+    return count;
+  }
+  if (count.kind === "absent") {
+    return { kind: "not-registered", ledger: count.ledger };
+  }
+  if (record.kind === "unavailable") {
+    return record;
+  }
+  if (record.kind === "absent") {
+    return id <= count.value
+      ? { kind: "unavailable", reason: `the ${kind.name} count names the missing record ${id}` }
+      : {
+          kind: "missing",
+          ledger: record.ledger,
+          reason: `The registry holds ${count.value} ${kind.name} entries for this asset and no ${kind.name} ${id}`,
+        };
+  }
+  return { kind: "found", value: { ...context, count: count.value, value: record.value, ledger: record.ledger } };
+}
+
+/** Reads one stored attestation entry. */
+export function readAttestationEntry(
+  reader: Reader,
+  registry: RegistryIdentity,
+  asset: string,
+  id: bigint,
+): Promise<Outcome<EntryView<StoredAttestation>>> {
+  return readEntry(reader, registry, asset, id, attestationKind);
+}
+
+/** Reads one stored observation entry. */
+export function readObservationEntry(
+  reader: Reader,
+  registry: RegistryIdentity,
+  asset: string,
+  id: bigint,
+): Promise<Outcome<EntryView<StoredReserveObservation>>> {
+  return readEntry(reader, registry, asset, id, observationKind);
+}
+
+/**
+ * Reads one dispute by its exact key.
+ *
+ * The registry stores a dispute under the asset, the target attestation, and
+ * the identifier, and it has no getter that lists them. The explorer also reads
+ * the attestation count, and it checks that count before the dispute answer.
+ * The dispute getter answers "not found" for an asset that has no entry as
+ * well, so only the count separates the two cases.
+ */
+export async function readDispute(
+  reader: Reader,
+  registry: RegistryIdentity,
+  asset: string,
+  target: bigint,
+  identifier: bigint,
+): Promise<Outcome<DisputeView>> {
+  const context = await contextOf(reader, registry, asset);
+  if ("kind" in context) {
+    return context;
+  }
+  const address = registry.generation.registry;
+  const [count, dispute] = await Promise.all([
+    countOf(reader, address, attestationKind(reader, address, asset)),
+    ledgered(reader, "get_dispute", address, (options) =>
+      readStoredDispute(reader.config, address, asset, target, identifier, options),
+    ),
+  ]);
+  if (count.kind === "unavailable") {
+    return count;
+  }
+  if (count.kind === "absent") {
+    return { kind: "not-registered", ledger: count.ledger };
+  }
+  if (dispute.kind === "unavailable") {
+    return dispute;
+  }
+  if (dispute.kind === "absent") {
+    return {
+      kind: "missing",
+      ledger: dispute.ledger,
+      reason: `The registry holds no dispute for target attestation ${target} and identifier ${toHex(identifier)}`,
+    };
+  }
+  return { kind: "found", value: { ...context, dispute: dispute.value, ledger: dispute.ledger } };
 }

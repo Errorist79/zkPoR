@@ -1,10 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { assetPath, isContractAddress, locate } from "../src/paths.js";
+import { toHex } from "@zkpor/sdk";
+import {
+  assetPath,
+  attestationPath,
+  attestationsPath,
+  disputePath,
+  disputesPath,
+  isContractAddress,
+  locate,
+  observationPath,
+  observationsPath,
+} from "../src/paths.js";
 import { ASSET, AUTHORITY, REGISTRY } from "./support.js";
 
 describe("the address of an asset page", () => {
   it("reads the path that the builder writes", () => {
-    expect(locate(assetPath(REGISTRY, ASSET))).toEqual({ kind: "asset", registry: REGISTRY, asset: ASSET });
+    expect(locate(assetPath({ registry: REGISTRY, asset: ASSET }))).toEqual({ kind: "asset", registry: REGISTRY, asset: ASSET });
   });
 
   it.each([
@@ -34,5 +45,28 @@ describe("the address of an asset page", () => {
     expect(isContractAddress(REGISTRY)).toBe(true);
     expect(isContractAddress(` ${REGISTRY}`)).toBe(false);
     expect(isContractAddress(AUTHORITY)).toBe(false);
+  });
+});
+
+describe("the addresses of the record pages", () => {
+  const key = { registry: REGISTRY, asset: ASSET };
+
+  it("reads every path that a builder writes", () => {
+    expect(locate(attestationsPath(key))).toEqual({ kind: "attestations", ...key });
+    expect(locate(attestationPath(key, 7n))).toEqual({ kind: "attestation", id: 7n, ...key });
+    expect(locate(observationsPath(key))).toEqual({ kind: "observations", ...key });
+    expect(locate(observationPath(key, 7n))).toEqual({ kind: "observation", id: 7n, ...key });
+    expect(locate(disputesPath(key))).toEqual({ kind: "disputes", ...key });
+    expect(locate(disputePath(key, 2n, 0xabn))).toEqual({ kind: "dispute", target: 2n, identifier: 0xabn, ...key });
+  });
+
+  it.each([
+    `${observationPath({ registry: REGISTRY, asset: ASSET }, 1n)}/disputes/${toHex(1n)}`,
+    `${attestationPath({ registry: REGISTRY, asset: ASSET }, 1n)}/disputes`,
+    `${attestationPath({ registry: REGISTRY, asset: ASSET }, 1n)}/votes/${toHex(1n)}`,
+    `${disputesPath({ registry: REGISTRY, asset: ASSET })}/1`,
+    `${disputePath({ registry: REGISTRY, asset: ASSET }, 1n, 1n)}/extra`,
+  ])("names no page for %s", (path) => {
+    expect(locate(path)).toEqual({ kind: "unknown" });
   });
 });
