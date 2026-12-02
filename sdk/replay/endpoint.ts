@@ -145,7 +145,7 @@ const RETAINED = 120_960;
  * address. A value of any other shape is not a call this endpoint can answer,
  * and it returns `undefined` rather than guessing.
  */
-function invocationOf(envelopeXdr: string): {
+export function invocationOf(envelopeXdr: string): {
   contract: string;
   method: string;
   args: readonly unknown[];

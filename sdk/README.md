@@ -61,6 +61,13 @@ Its result states the ledger window that it covers.
 Persistent reads do not depend on that window.
 Persistent entries remain subject to the network's storage lifetime and restoration rules.
 
+`readAttestationCount(network, registry, asset)` returns the last attestation identifier.
+It returns `undefined` only when the registry has no entry for the asset.
+
+Every read that simulates a registry call accepts the option `onReadLedger`.
+The SDK calls it with the ledger of each simulation that the endpoint answered, including a refused one.
+A page uses this ledger to state the chain state that it shows.
+
 The issuer reads the prior fixed attestation before proving a new one.
 It retains that attestation's redacted `generation.json` file.
 The witness and package generator check this file for every old identifier.
