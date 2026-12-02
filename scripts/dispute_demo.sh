@@ -212,19 +212,13 @@ PYTHON
 run pending-open env STELLAR_SOURCE_ACCOUNT="$DISPUTER_ALIAS" \
   bash "$ROOT_DIR/scripts/dispute_example.sh" open "$OMITTED_PACKAGE" "$TARGET_ID"
 
+TRANSACTIONS=$(python3 "$ROOT_DIR/scripts/step_hashes.py" "$PUBLIC" register attest-first attest-second \
+  answered-open answered-close bond omitted-target pending-open)
 python3 - "$PUBLIC" "$ZKPOR_REGISTRY" "$ZKPOR_VERIFIER" "$ASSET" \
-  "$ISSUER" "$RESERVE" "$DISPUTER" "$BOND_STROOPS" <<'PYTHON'
-import hashlib, json, pathlib, re, sys
+  "$ISSUER" "$RESERVE" "$DISPUTER" "$BOND_STROOPS" "$TRANSACTIONS" <<'PYTHON'
+import hashlib, json, pathlib, sys
 directory = pathlib.Path(sys.argv[1])
-labels = ["register", "attest-first", "attest-second", "answered-open",
-          "answered-close", "bond", "omitted-target", "pending-open"]
-transactions = {}
-for label in labels:
-    text = (directory / (label + ".out")).read_text() + (directory / (label + ".log")).read_text()
-    hashes = re.findall(r"(?:Signing transaction: |transaction )([0-9a-f]{64})", text)
-    if not hashes:
-        raise SystemExit("no transaction hash for " + label)
-    transactions[label] = list(dict.fromkeys(hashes))
+transactions = json.loads(sys.argv[9])
 read = lambda name: json.loads((directory / name).read_text())
 opened = read("pending-open.out")
 answered = read("answered-record.out")

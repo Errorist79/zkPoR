@@ -83,6 +83,10 @@ async function main(): Promise<number> {
   if (explorer === undefined || file === undefined) {
     throw new UsageError("usage: zkpor-explorer-check <explorer-origin> <example.json>");
   }
+  const origin = URL.canParse(explorer) ? new URL(explorer) : undefined;
+  if (origin === undefined || (origin.protocol !== "http:" && origin.protocol !== "https:")) {
+    throw new UsageError(`the explorer origin must be an http or https URL: ${explorer}`);
+  }
   const target = example(await readFile(file, "utf8"));
   const config = resolveNetworkConfig(process.env);
   const results = await checkExplorer({

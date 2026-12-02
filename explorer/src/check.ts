@@ -178,6 +178,15 @@ async function checkPage(
   return { path, fields, problems };
 }
 
+/** The IDs that the list page that starts at `from` shows when the registry holds `count` entries. */
+function pageIds(from: bigint, count: bigint): bigint[] {
+  const ids: bigint[] = [];
+  for (let id = from; id <= count && id < from + BigInt(ENTRY_PAGE_SIZE); id += 1n) {
+    ids.push(id);
+  }
+  return ids;
+}
+
 /** Checks every page of one asset. */
 export async function checkExplorer(input: CheckInput): Promise<PageResult[]> {
   const { key, config, server } = input;
@@ -228,15 +237,16 @@ export async function checkExplorer(input: CheckInput): Promise<PageResult[]> {
     }),
   );
 
+  // Each list closure reads the count again, because a second attempt must
+  // expect the rows of a record that arrived after the first count read.
   const size = BigInt(ENTRY_PAGE_SIZE);
   const count = await attestationCount();
   for (let from = 1n; from <= count; from += size) {
-    const ids = Array.from({ length: Number(count - from + 1n < size ? count - from + 1n : size) }, (_, index) =>
-      from + BigInt(index),
-    );
     results.push(
       await checkPage(input, attestationsPath(key, from), 200, async () =>
-        rows(await Promise.all(ids.map(attestation)), (record) => attestationFields("attestation", record)),
+        rows(await Promise.all(pageIds(from, await attestationCount()).map(attestation)), (record) =>
+          attestationFields("attestation", record),
+        ),
       ),
     );
   }
@@ -251,13 +261,12 @@ export async function checkExplorer(input: CheckInput): Promise<PageResult[]> {
 
   const observations = (await observationStatus()).observationCount;
   for (let from = 1n; from <= observations; from += size) {
-    const ids = Array.from(
-      { length: Number(observations - from + 1n < size ? observations - from + 1n : size) },
-      (_, index) => from + BigInt(index),
-    );
     results.push(
       await checkPage(input, observationsPath(key, from), 200, async () =>
-        rows(await Promise.all(ids.map(observation)), (record) => observationFields("observation", record)),
+        rows(
+          await Promise.all(pageIds(from, (await observationStatus()).observationCount).map(observation)),
+          (record) => observationFields("observation", record),
+        ),
       ),
     );
   }

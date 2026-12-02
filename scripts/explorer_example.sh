@@ -64,18 +64,13 @@ observe observe-low
 run reserve-recover token "$ISSUER_ALIAS" yes transfer --from "$ISSUER" --to "$RESERVE" --amount "$REDUCTION"
 observe observe-recovered
 
-python3 - "$DEMO_PUBLIC" "$REDUCTION" <<'PYTHON'
-import json, pathlib, re, sys
+TRANSACTIONS=$(python3 "$ROOT_DIR/scripts/step_hashes.py" "$DEMO_PUBLIC" observe-attested reserve-decrease \
+  observe-low reserve-recover observe-recovered)
+python3 - "$DEMO_PUBLIC" "$REDUCTION" "$TRANSACTIONS" <<'PYTHON'
+import json, pathlib, sys
 directory = pathlib.Path(sys.argv[1])
 evidence = json.loads((directory / "evidence.json").read_text())
 read = lambda label: json.loads((directory / (label + ".out")).read_text())
-
-def hashes(label):
-    text = (directory / (label + ".out")).read_text() + (directory / (label + ".log")).read_text()
-    found = list(dict.fromkeys(re.findall(r"(?:Signing transaction: |transaction )([0-9a-f]{64})", text)))
-    if not found:
-        raise SystemExit("no transaction hash for " + label)
-    return found
 
 observations = {label: read(label) for label in ("observe-attested", "observe-low", "observe-recovered")}
 if [bool(observation["below_attested"]) for observation in observations.values()] != [False, True, False]:
@@ -89,8 +84,7 @@ def dispute(record):
     }
 
 transactions = dict(evidence["transactions"])
-for label in ("observe-attested", "reserve-decrease", "observe-low", "reserve-recover", "observe-recovered"):
-    transactions[label] = hashes(label)
+transactions.update(json.loads(sys.argv[3]))
 example = {
     "network": evidence["network"],
     "registry": evidence["registry"],

@@ -18,7 +18,9 @@ REPOSITORY=${ZKPOR_EXPLORER_REPOSITORY:-https://github.com/Errorist79/zkPoR.git}
 TARGET=/opt/zkpor-explorer
 ENV_FILE=/etc/zkpor-explorer.env
 PORT=7979
-SOURCE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# The unit and the site come from the checked-out ref, so they always match
+# the code that they run.
+SOURCE="$TARGET/explorer/deploy"
 
 id zkpor-explorer >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin zkpor-explorer
 
@@ -50,6 +52,12 @@ if [[ ! -f "/etc/letsencrypt/live/$HOST/fullchain.pem" ]]; then
   nginx -t && systemctl reload nginx
   certbot certonly --webroot -w /var/www/html -d "$HOST" --non-interactive --agree-tos --register-unsafely-without-email
 fi
+# The certbot timer renews the certificate on disk, and nginx reads it again
+# only when it reloads.
+HOOK=/etc/letsencrypt/renewal-hooks/deploy/zkpor-explorer-nginx
+mkdir -p "$(dirname "$HOOK")"
+printf '#!/bin/sh\nsystemctl reload nginx\n' >"$HOOK"
+chmod 0755 "$HOOK"
 sed -e "s/EXPLORER_HOST/$HOST/g" -e "s/EXPLORER_PORT/$PORT/g" "$SOURCE/nginx.conf" >"$SITE"
 ln -sf "$SITE" /etc/nginx/sites-enabled/zkpor-explorer
 nginx -t && systemctl reload nginx
