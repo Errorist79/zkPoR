@@ -218,7 +218,7 @@ jobs:
         run: |
           set -euo pipefail
           declared=$(node -p "require('./package.json').workspaces.slice().sort().join(' ')")
-          covered="dashboard sdk"
+          covered="dashboard explorer sdk"
           if [ "$declared" != "$covered" ]; then
             echo "package.json declares the workspaces [$declared] and this job runs [$covered]"
             exit 1
@@ -254,3 +254,15 @@ jobs:
 
       - name: Build the dashboard
         run: npm run build --workspace dashboard
+
+      # The explorer reads the built library too. Its tests drive every page
+      # through the real client against a fake endpoint. They also state the
+      # separation of an absent record from a failed read.
+      - name: Typecheck the explorer
+        run: npm run typecheck --workspace explorer
+
+      - name: Test the explorer
+        run: npm test --workspace explorer
+
+      - name: Build the explorer
+        run: npm run build --workspace explorer

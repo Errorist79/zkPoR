@@ -131,7 +131,7 @@ const PERMITTED: readonly { module: string; why: string }[] = [
  * `bare` says whether the name may appear other than as an allowed member. It
  * is false for the two that reach something: an alias of `process` reaches
  * `getBuiltinModule`, and an alias of `globalThis` reaches everything. It is
- * true for the two that reach nothing, where the name appears in a type or
+ * true for the names that reach nothing, where the name appears in a type or
  * under `new`.
  *
  * `globalThis` is an intrinsic of the language, so the first rule passes it.
@@ -179,6 +179,12 @@ const PERMITTED_GLOBALS: readonly {
     members: [],
     bare: true,
     why: "turns an identifier into the bytes that the hash takes",
+  },
+  {
+    name: "URL",
+    members: [],
+    bare: true,
+    why: "reads the origin of the endpoint address, so a log never names a key in its path",
   },
   {
     name: "globalThis",

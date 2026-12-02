@@ -3,7 +3,8 @@
   "private": true,
   "workspaces": [
     "sdk",
-    "dashboard"
+    "dashboard",
+    "explorer"
   ],
   "engines": {
     "node": ">=22 <23"

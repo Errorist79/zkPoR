@@ -523,6 +523,15 @@ describe("persistent attestation history", () => {
     })).rejects.toThrow("missing record 1");
   });
 
+  it("reports the ledger of each simulation, including a refused one", async () => {
+    const { server } = storedClient([nativeToScVal(2n, { type: "u64" }), storedValue(17n), "Error(Contract, #21)"]);
+    const ledgers: number[] = [];
+    await expect(readStoredAttestationHistory(NETWORK, REGISTRY, ASSET, {
+      startId: 1n, count: 2, server, onReadLedger: (ledger) => ledgers.push(ledger),
+    })).rejects.toThrow("missing record 2");
+    expect(ledgers).toEqual([LATEST, LATEST, LATEST]);
+  });
+
   it.each([0, -1, 1.5, HISTORY_PAGE_LIMIT + 1])("rejects unbounded page count %s", async (count) => {
     const { server, requests } = storedClient([]);
     await expect(readStoredAttestationHistory(NETWORK, REGISTRY, ASSET, {
