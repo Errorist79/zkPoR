@@ -7,7 +7,11 @@ name: explorer-live
 # It depends on two services that this repository does not run: the testnet
 # RPC endpoint and the public explorer. A failure can therefore come from
 # either one, and the log names the page and the field.
+#
+# A pull request runs it too. The check of the pull request then reads the
+# deployed explorer, so a change of the check meets the real pages first.
 on:
+  pull_request:
   workflow_dispatch:
     inputs:
       explorer:

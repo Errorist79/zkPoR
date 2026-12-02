@@ -185,6 +185,9 @@ every value is test data. The asset has these records:
 
 The file also holds the hash of each transaction that created a record.
 
+The public explorer shows the example at
+https://zkpor.hoodrun.io/registries/CAZP766ZNSUOW3G735AWI7ROBURGE6PENXQROVD2NZCDTSALQCZF4MPH/assets/CCIHUPFOLQRHT2IRCJWX5UCFOJ6DDK5QCZI7GYU2MRY4XKGKB7MIWCN5.
+
 Repeat the example with a new asset. The run proves two liability sets, so it
 needs the pinned proving toolchain of `scripts/setup.sh`:
 
