@@ -1,0 +1,71 @@
+{
+  "network": "testnet",
+  "registry": "CAZP766ZNSUOW3G735AWI7ROBURGE6PENXQROVD2NZCDTSALQCZF4MPH",
+  "verifier": "CDD3YB7XHVPFJPDJOIRECV5VAJSTL4LRAHSAGYHS4SSJUFHHXZSLKBJV",
+  "asset": "CCIHUPFOLQRHT2IRCJWX5UCFOJ6DDK5QCZI7GYU2MRY4XKGKB7MIWCN5",
+  "issuer": "GBROS25QOCUSVEGYFVELEVBKYUHDD5C3DHQS3HSWAMJQL3B5KJSAW7NK",
+  "reserve": "GBSGEB5AWT5FWVXHEAXYX37EZ3ZUTF3VGVO75HJS5HYDAVK7UOPIIXQF",
+  "disputer": "GCXJDGIJXGL4BGIC6QSMAERO7CK422V4EFSMINORAMP6OZVY2ODEBWRW",
+  "reserve_kind": "synthetic demonstration token",
+  "attestation_count": 3,
+  "observation_ids": [
+    1,
+    2,
+    3
+  ],
+  "first_low_observation": 2,
+  "reserve_reduction": "1844674407431509661",
+  "disputes": [
+    {
+      "target_id": 2,
+      "identifier": "0x0000000000000000000000000000000000000000000000000000000000000002",
+      "status": "Answered"
+    },
+    {
+      "target_id": 3,
+      "identifier": "0x0000000000000000000000000000000000000000000000000000000000000001",
+      "status": "Open"
+    }
+  ],
+  "transactions": {
+    "register": [
+      "0f28a8ba3e00704aebfbb879520619c04140f03637f9df1fa239ad5236edbf32"
+    ],
+    "attest-first": [
+      "28bde4d4d70b9414f226fbbdb0c95c4eb44235100672171e5d92ecf7f4efb7f6"
+    ],
+    "attest-second": [
+      "a079d92c6d64213fa0d04098ab334242c14a7f268164510e973da30dc3487ddd"
+    ],
+    "answered-open": [
+      "f5f46ced4e1e057b789e61562de18c258a16cd5829938a33418810aaaa0074bd"
+    ],
+    "answered-close": [
+      "bbf2bd7ad0a51c229048c008397bd9e04cf325c51d1b057b324737fc9a30e340"
+    ],
+    "bond": [
+      "d1648c06893900e9ef590a42f2c770c35ef4f3fe58a29e622d07faf2f5d14a97"
+    ],
+    "omitted-target": [
+      "d71145dfdce9ed54fef0602d0fd284b54bb86336d8ea16a810e6f3969545dd48"
+    ],
+    "pending-open": [
+      "f71ca386066cd818b29965ad4162b3afa04e090f188b92e3b8ee233c71d75d4b"
+    ],
+    "observe-attested": [
+      "85e63d186ef0e2ffcb3533a1c1ac21954fef773c847131a4737783ed1ed7f1e3"
+    ],
+    "reserve-decrease": [
+      "3b5f14b66b5fec63aa9084011fd4b0d5a25050cde075a562c7695ba9ceee4e84"
+    ],
+    "observe-low": [
+      "8eec19c10698bc3a80fba5b4ca935a4a78b0a2ee1ca3af22bba5e1afc9d7ba5f"
+    ],
+    "reserve-recover": [
+      "21aff119a194903e21069b09312d239638226e9951729a9a2417fc697798215d"
+    ],
+    "observe-recovered": [
+      "5f9c8bc43bedd24bb56907241dac8ea1edbb3acb8ca27f5c7dc6796c75708d16"
+    ]
+  }
+}

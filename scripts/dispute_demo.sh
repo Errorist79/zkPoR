@@ -20,7 +20,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/config.sh"
 set -euo pipefail
 umask 077
 
-die() { printf 'dispute demo: %s\n' "$*" >&2; exit 1; }
+DEMO_NAME="dispute demo"
+source "$ROOT_DIR/scripts/demo_steps.sh"
 [[ "$ZKPOR_NETWORK" == testnet ]] || die "set ZKPOR_NETWORK=testnet"
 : "${ZKPOR_REGISTRY:?set the deployed registry}"
 : "${ZKPOR_VERIFIER:?set the deployed verifier}"
@@ -50,16 +51,7 @@ SOURCE_CUSTOMERS="$ROOT_DIR/fixtures/test_only_customers.csv"
 TOKEN_CRATE="$ROOT_DIR/tools/gate/fund-token"
 TOKEN_WASM="$TOKEN_CRATE/target/wasm32v1-none/release/gate_fund_token.wasm"
 mkdir -p "$PUBLIC" "$PRIVATE"
-
-run() {
-  local label=$1
-  shift
-  printf '[dispute demo] %s\n' "$label"
-  if ! "$@" >"$PUBLIC/$label.out" 2>"$PUBLIC/$label.log"; then
-    cat "$PUBLIC/$label.out" "$PUBLIC/$label.log" >&2
-    die "$label failed; the completed steps remain in $WORK"
-  fi
-}
+DEMO_PUBLIC=$PUBLIC
 
 current_ledger() {
   node --input-type=module - "$ROOT_DIR/sdk/dist/index.js" <<'JAVASCRIPT'
