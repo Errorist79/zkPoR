@@ -54,7 +54,7 @@ export function Home(input: {
           {input.network}. A contract that is not on this list can return any values, so the explorer
           does not read it.
         </p>
-        <ol reversed>
+        <ol reversed className="registries">
           {newestFirst.map((generation) => (
             <li key={generation.registry}>
               <code>{generation.registry}</code>

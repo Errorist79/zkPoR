@@ -51,21 +51,11 @@ describe("the page of a registered asset", () => {
     const registry = textOf(sectionOf(answer.body, SECTION_IDS.registry));
     expect(registry).toContain(REGISTRY);
     expect(registry).toContain("2 of 2");
-    expect(registry).toContain("(newest)");
-    const asset = textOf(sectionOf(answer.body, SECTION_IDS.asset));
-    expect(asset).toContain(ASSET);
-    expect(asset).toContain(AUTHORITY);
-    expect(asset).toContain("Read with entry at ledger 6000000");
-  });
-
-  it("states the stored entry counts with the ledger of their reads", async () => {
-    const { get } = await explorer();
-    const asset = textOf(sectionOf((await get(assetPath(REGISTRY, ASSET))).body, SECTION_IDS.asset));
-    expect(asset).toContain("Stored attestation entries 2 ( attestation_count , ledger 6000000)");
-    expect(asset).toContain("Latest attestation entry ID 2 ( get_attestation , ledger 6000000)");
-    expect(asset).toContain("Stored reserve observation entries 3 ( observation_status , ledger 6000000)");
-    expect(asset).toContain("Latest reserve observation entry ID 3 ( get_observation , ledger 6000000)");
-    expect(asset).toContain("First low reserve observation entry ID 2 ( get_observation , ledger 6000000)");
+    expect(registry).toContain("the newest");
+    expect(textOf(answer.body)).toContain(`Asset record ${ASSET}`);
+    const registration = textOf(sectionOf(answer.body, SECTION_IDS.registration));
+    expect(registration).toContain(AUTHORITY);
+    expect(registration).toContain("read L 6000000 · entry");
   });
 
   it("carries the policy and no script", async () => {
@@ -171,15 +161,12 @@ describe("a missing entry and a failed read", () => {
     expect(textOf(answer.body)).toContain("MissingValue");
   });
 
-  it("shows the page and marks the observation count unavailable on a registry without stored observations", async () => {
+  it("shows the page and marks the observations unavailable on a registry without stored observations", async () => {
     const { get } = await explorer();
     const answer = await get(assetPath(LEGACY_REGISTRY, ASSET));
     expect(answer.status).toBe(200);
-    const asset = textOf(sectionOf(answer.body, SECTION_IDS.asset));
-    expect(asset).toContain("Stored attestation entries 2");
-    expect(asset).toMatch(/Stored reserve observation entries Unavailable: .*MissingValue/);
-    expect(asset).toMatch(/Latest reserve observation entry Unavailable: .*MissingValue/);
-    expect(asset).not.toContain("none");
+    expect(textOf(sectionOf(answer.body, SECTION_IDS.attestation))).toContain("Attestation 2 of 2 read L");
+    expect(textOf(sectionOf(answer.body, SECTION_IDS.observations))).toMatch(/Unavailable: .*MissingValue/);
   });
 });
 

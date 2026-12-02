@@ -66,6 +66,8 @@ export const OPEN_FIELDS = {
 export const SECTION_IDS = {
   network: "network",
   registry: "registry",
-  asset: "asset",
+  attestation: "attestation",
+  observations: "observations",
+  ledgerLine: "ledger-line",
   registration: "registration",
 } as const;

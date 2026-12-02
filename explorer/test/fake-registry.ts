@@ -38,6 +38,8 @@ export interface FakeChain {
   passphrase: string;
   protocolVersion: number;
   latestLedger: number;
+  /** The ledger that one getter answers at, when it differs from the latest ledger. */
+  ledgerOf: Partial<Record<string, number>>;
   /** When true, every request fails at the transport. */
   down: boolean;
   /** The getters that answer an error that names no contract code. */
@@ -171,6 +173,7 @@ export async function startFakeRegistry(registries: Record<string, FakeRegistryC
     passphrase: TEST_PASSPHRASE,
     protocolVersion: 30,
     latestLedger: 6_000_000,
+    ledgerOf: {},
     down: false,
     failing: new Set(),
     registries,
@@ -229,13 +232,14 @@ export async function startFakeRegistry(registries: Record<string, FakeRegistryC
           return;
         }
         calls.push(`simulate ${invocation.method}`);
+        const ledger = chain.ledgerOf[invocation.method] ?? latestLedger;
         const value = getter(chain, invocation.contract, invocation.method, invocation.args);
         if (typeof value === "string") {
-          answer({ latestLedger, error: value, events: [] });
+          answer({ latestLedger: ledger, error: value, events: [] });
           return;
         }
         answer({
-          latestLedger,
+          latestLedger: ledger,
           results: [{ xdr: value.toXDR("base64"), auth: [] }],
           transactionData: "",
           minResourceFee: "0",

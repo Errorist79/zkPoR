@@ -19,17 +19,12 @@ export function Layout(input: { title: string; network: string; children: ReactN
         <link rel="stylesheet" href={`${ROUTES.style}?v=${STYLESHEET_VERSION}`} />
       </head>
       <body>
-        <header>
-          <p className="mark">
-            <a href={ROUTES.home}>zkPoR explorer</a>
-          </p>
-          <p className="deployment">
-            Network <strong>{input.network}</strong>
-          </p>
-          <p className="scope">
-            This explorer is read-only. It needs no wallet and sends no transaction. It reads
-            registry records through simulated calls.
-          </p>
+        <header className="top">
+          <a className="mark" href={ROUTES.home}>
+            zkPoR explorer
+          </a>
+          <span className="network">{input.network}</span>
+          <span className="scope">Read-only. No wallet, no transaction</span>
         </header>
         <main>{input.children}</main>
       </body>
