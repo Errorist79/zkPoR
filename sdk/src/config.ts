@@ -135,3 +135,37 @@ export async function readDeployments(environment: Environment, path?: string): 
     throw new InfrastructureError(`the client cannot read the deployments file ${chosen}`);
   }
 }
+
+/**
+ * The address that a local listener of this project binds.
+ *
+ * The dashboard reads private files, so a setting for its host is the one
+ * mistake that would expose raw balances to a network. No setting exists. The
+ * explorer binds the same address, and a reverse proxy publishes it.
+ */
+export const LOOPBACK_HOST = "127.0.0.1";
+
+/** The largest TCP port number. */
+const MAX_PORT = 65_535;
+
+/**
+ * The port that one environment variable names, or the default.
+ *
+ * The value 0 asks the operating system for a free port. The check compares the
+ * parsed number with its text, so `0.5` and `70000x` stop the start instead of
+ * becoming a port.
+ */
+export function portFromEnvironment(environment: Environment, name: string, fallback: number): number {
+  const value = environment[name];
+  if (value === undefined || value.length === 0) {
+    return fallback;
+  }
+  const text = value.trim();
+  const parsed = Number.parseInt(text, 10);
+  if (String(parsed) !== text || parsed < 0 || parsed > MAX_PORT) {
+    throw new ConfigurationError(
+      `${name} must carry a port number from 0 to ${MAX_PORT}, and 0 asks for any free port`,
+    );
+  }
+  return parsed;
+}

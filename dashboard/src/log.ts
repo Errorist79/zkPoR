@@ -143,23 +143,6 @@ export const LEVEL_OF_EVENT: Record<LogEventName, LogLevel> = {
 export type Log = (event: LogEvent) => void;
 
 /**
- * The address of the endpoint, as its origin and nothing else.
- *
- * Some endpoints carry a key in the path of the address, so a log that named
- * the address would publish it to every reader of the file. The origin holds
- * the scheme, the host and the port, and it drops the user information, the
- * path and the query. An address that this process cannot read gives a
- * statement rather than the text, because the text is what may carry the key.
- */
-export function endpointOrigin(address: string): string {
-  try {
-    return new URL(address).origin;
-  } catch {
-    return "an address that this process cannot read";
-  }
-}
-
-/**
  * A log that writes to the stream a caller names.
  *
  * The caller supplies the writer, so a test reads what a run wrote and no test

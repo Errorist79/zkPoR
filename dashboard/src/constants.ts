@@ -8,14 +8,7 @@
  * even if a later change adds one.
  */
 
-/**
- * The address that the listener binds.
- *
- * The value is a constant and no environment variable overrides it. A setting
- * for the host is the one mistake that would expose raw balances to a network,
- * so the setting does not exist.
- */
-export const LOOPBACK_HOST = "127.0.0.1";
+import { LOOPBACK_HOST } from "@zkpor/sdk";
 
 /**
  * The authorities that a request may name. A request with another one stops.
