@@ -1,8 +1,8 @@
 import { defineConfig } from "tsup";
 
-// The explorer renders each page on the server, so it builds one Node entry.
+// The explorer and its live check are two Node entries.
 export default defineConfig({
-  entry: ["src/main.ts"],
+  entry: ["src/main.ts", "src/check-main.ts"],
   format: ["esm"],
   clean: true,
   sourcemap: true,

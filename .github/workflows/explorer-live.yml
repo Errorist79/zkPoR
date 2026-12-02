@@ -1,0 +1,48 @@
+name: explorer-live
+
+# The live check of the public explorer. It reads every page of the synthetic
+# testnet example from the public explorer, reads the same records through the
+# registry getters at the public testnet endpoint, and compares each field.
+#
+# It depends on two services that this repository does not run: the testnet
+# RPC endpoint and the public explorer. A failure can therefore come from
+# either one, and the log names the page and the field.
+on:
+  workflow_dispatch:
+    inputs:
+      explorer:
+        description: The origin of the explorer to check
+        required: true
+        default: https://zkpor.hoodrun.io
+  schedule:
+    - cron: "17 6 * * *"
+
+jobs:
+  live-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Node at the pinned version
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install the dependencies
+        run: npm ci
+
+      - name: Build the client library and the explorer
+        run: |
+          set -euo pipefail
+          npm run build --workspace sdk
+          npm run build --workspace explorer
+
+      - name: Compare the explorer pages with the registry getters
+        env:
+          ZKPOR_NETWORK: testnet
+          ZKPOR_RPC_URL: https://soroban-testnet.stellar.org
+          EXPLORER: ${{ inputs.explorer || 'https://zkpor.hoodrun.io' }}
+        run: node explorer/dist/check-main.js "$EXPLORER" fixtures/explorer-example/testnet.json

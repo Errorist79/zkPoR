@@ -11,7 +11,7 @@ import { ATTESTATION_MAX_AGE_LEDGERS, groupedDigits } from "@zkpor/sdk";
 import { SECTION_IDS } from "../src/constants.js";
 import { assetPath } from "../src/paths.js";
 import type { FakeAsset, FakeEndpoint } from "./fake-registry.js";
-import { fieldsOf, single } from "./fields.js";
+import { fieldsOf, single } from "../src/fields.js";
 import {
   ASSET,
   LEGACY_REGISTRY,

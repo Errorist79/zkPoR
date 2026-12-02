@@ -6,7 +6,8 @@
   "type": "module",
   "private": true,
   "bin": {
-    "zkpor-explorer": "./dist/main.js"
+    "zkpor-explorer": "./dist/main.js",
+    "zkpor-explorer-check": "./dist/check-main.js"
   },
   "scripts": {
     "build": "tsup",
