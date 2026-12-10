@@ -28,7 +28,7 @@ import {
   resolveNetworkConfig,
   resolveReadOptions,
 } from "../src/config.js";
-import { InfrastructureError, openServer } from "../src/network.js";
+import { InfrastructureError, endpointOrigin, openServer } from "../src/network.js";
 import { Keypair } from "@stellar/stellar-sdk";
 import { AttestationInputError, attestWithAuthority } from "../src/attest.js";
 import { ProvingError, parseContext, readContext } from "../src/proving.js";
@@ -307,5 +307,22 @@ describe("the range that a history query covers", () => {
     const cli = readFileSync(new URL("../src/cli.ts", import.meta.url), "utf8");
     expect(cli).toContain("args[1] === undefined ? undefined");
     expect(cli).not.toContain("defaultHistoryStart");
+  });
+});
+
+describe("the address of the endpoint", () => {
+  it("keeps the origin and drops what follows it", () => {
+    // Some endpoints carry a key in the path. An operator who logged "the
+    // endpoint" would publish it to every reader of the file.
+    expect(endpointOrigin("https://rpc.example.org/v1/aSecretToken?key=another")).toBe(
+      "https://rpc.example.org",
+    );
+    expect(endpointOrigin("https://user:password@rpc.example.org/path")).toBe(
+      "https://rpc.example.org",
+    );
+  });
+
+  it("states that it cannot read an address rather than repeating it", () => {
+    expect(endpointOrigin("not an address/aSecretToken")).not.toContain("aSecretToken");
   });
 });

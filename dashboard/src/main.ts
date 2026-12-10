@@ -13,45 +13,21 @@ import {
   carriesAuthoritySecret,
   carriesMasterSecret,
   deploymentsPath,
+  endpointOrigin,
   generationsNewestFirst,
   EXIT_USAGE,
+  LOOPBACK_HOST,
   openServer,
+  portFromEnvironment,
   readDeployments,
   resolveNetworkConfig,
   resolveReadOptions,
 } from "@zkpor/sdk";
-import { DEFAULT_PORT, LOG_SETTING_ENV, LOOPBACK_HOST, PORT_ENV } from "./constants.js";
-import { LOG_SETTINGS, endpointOrigin, openLog } from "./log.js";
+import { DEFAULT_PORT, LOG_SETTING_ENV, PORT_ENV } from "./constants.js";
+import { LOG_SETTINGS, openLog } from "./log.js";
 import type { Log, LogSetting } from "./log.js";
 import { RunStore } from "./runs.js";
 import { openDashboard } from "./server.js";
-
-/**
- * The port of the environment, or the default.
- *
- * The value 0 asks the operating system for a free port. An operator needs that
- * when another process already holds the usual one, and a test needs it so a run
- * never fights whatever the machine is already running. The address that this
- * command prints comes from the listener, so a reader learns which port the
- * process took.
- *
- * The check compares the parsed number against the text it came from. A reader
- * of digits alone would take `0.5` for 0 and `70000x` for 70000, and would then
- * accept a mistake as a port.
- */
-function port(value: string | undefined): number {
-  if (value === undefined || value.length === 0) {
-    return DEFAULT_PORT;
-  }
-  const text = value.trim();
-  const parsed = Number.parseInt(text, 10);
-  if (String(parsed) !== text || parsed < 0 || parsed > 65535) {
-    throw new ConfigurationError(
-      `${PORT_ENV} must carry a port number from 0 to 65535, and 0 asks for any free port`,
-    );
-  }
-  return parsed;
-}
 
 /**
  * How much this process records, from the environment.
@@ -96,7 +72,7 @@ async function main(): Promise<void> {
     );
   }
   const server = await openDashboard({
-    port: port(process.env[PORT_ENV]),
+    port: portFromEnvironment(process.env, PORT_ENV, DEFAULT_PORT),
     dashboard: {
       reader: {
         server: openServer(config),

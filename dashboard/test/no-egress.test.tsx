@@ -66,11 +66,11 @@ vi.mock("node:worker_threads", async (importOriginal) => {
   }
   return { ...real, Worker: RefusedWorker };
 });
+import { LOOPBACK_HOST } from "@zkpor/sdk";
 import type { Verdict } from "@zkpor/sdk";
 import {
   CONTENT_SECURITY_POLICY,
   LOOPBACK_AUTHORITIES,
-  LOOPBACK_HOST,
   ROUTES,
 } from "../src/constants.js";
 import { responseHeaders, route } from "../src/routes.js";

@@ -16,8 +16,8 @@ import { fileURLToPath } from "node:url";
 /** The directory that holds the tests of this package. */
 const HERE = dirname(fileURLToPath(import.meta.url));
 import { beforeAll, describe, expect, it } from "vitest";
-import { EXIT_USAGE } from "@zkpor/sdk";
-import { DEFAULT_PORT, LOOPBACK_HOST, PORT_ENV } from "../src/constants.js";
+import { EXIT_USAGE, LOOPBACK_HOST } from "@zkpor/sdk";
+import { DEFAULT_PORT, PORT_ENV } from "../src/constants.js";
 import { REPOSITORY_ROOT } from "./support.js";
 import { builtMain } from "./built.js";
 

@@ -114,6 +114,12 @@ export class RegistryRefusedError extends Error {
  */
 export interface ReadOptions {
   readonly readSourceAccount?: string;
+  /**
+   * Receives the ledger of each simulation that the endpoint answered,
+   * including a simulation that the registry refused. A page uses it to state
+   * the ledger of the state that it shows.
+   */
+  readonly onReadLedger?: (ledger: number) => void;
 }
 
 /** A caller can reuse its configured client for persistent history reads. */
@@ -186,6 +192,7 @@ export async function simulateRead(
   } catch (cause) {
     throw new InfrastructureError(`the client cannot simulate the call ${method}`, { cause });
   }
+  options.onReadLedger?.(answer.latestLedger);
   if (rpc.Api.isSimulationError(answer)) {
     const code = registryErrorCode(answer.error);
     if (code !== undefined) {
@@ -485,6 +492,32 @@ export async function readStoredAttestation(
   return decodeStoredAttestation(returned, id);
 }
 
+/** Reads the last attestation identifier, or nothing when the asset has no entry. */
+export async function readAttestationCount(
+  network: NetworkConfig,
+  registry: string,
+  asset: string,
+  options: StoredReadOptions = {},
+): Promise<bigint | undefined> {
+  const server = options.server ?? openServer(network);
+  let returned: unknown;
+  try {
+    returned = await simulateRead(server, network, options, registry, "attestation_count", [
+      nativeToScVal(Address.fromString(asset)),
+    ]);
+  } catch (cause) {
+    if (cause instanceof RegistryRefusedError && cause.code === ASSET_NOT_REGISTERED) {
+      return undefined;
+    }
+    throw cause;
+  }
+  const count = requireBigint(returned, "the attestation count");
+  if (count < 0n || count > MAX_U64) {
+    throw new InfrastructureError("the attestation count is outside the u64 range");
+  }
+  return count;
+}
+
 /** Reads a bounded range from persistent storage without an event query. */
 export async function readStoredAttestationHistory(
   network: NetworkConfig,
@@ -495,14 +528,9 @@ export async function readStoredAttestationHistory(
   requireAttestationId(options.startId);
   requireHistoryCount(options.count);
   const server = options.server ?? openServer(network);
-  const totalCount = requireBigint(
-    await simulateRead(server, network, options, registry, "attestation_count", [
-      nativeToScVal(Address.fromString(asset)),
-    ]),
-    "the attestation count",
-  );
-  if (totalCount < 0n || totalCount > MAX_U64) {
-    throw new InfrastructureError("the attestation count is outside the u64 range");
+  const totalCount = await readAttestationCount(network, registry, asset, { ...options, server });
+  if (totalCount === undefined) {
+    throw new RegistryRefusedError(ASSET_NOT_REGISTERED);
   }
   const requestedEnd = options.startId + BigInt(options.count) - 1n;
   const endId = requestedEnd < totalCount ? requestedEnd : totalCount;

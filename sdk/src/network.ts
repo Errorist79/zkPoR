@@ -29,9 +29,29 @@ export class InfrastructureError extends Error {
   }
 }
 
+/** The client of one endpoint. A consumer names it without a second import of the Stellar library. */
+export type RpcServer = rpc.Server;
+
 /** Opens a client for the endpoint of the configuration. */
-export function openServer(config: NetworkConfig): rpc.Server {
+export function openServer(config: NetworkConfig): RpcServer {
   return new rpc.Server(config.rpcUrl, { allowHttp: config.allowHttp ?? false });
+}
+
+/**
+ * The address of the endpoint, as its origin and nothing else.
+ *
+ * Some endpoints carry a key in the path of the address, so a log that named
+ * the address would publish it to every reader of the file. The origin holds
+ * the scheme, the host and the port, and it drops the user information, the
+ * path and the query. An address that this process cannot read gives a
+ * statement rather than the text, because the text is what may carry the key.
+ */
+export function endpointOrigin(address: string): string {
+  try {
+    return new URL(address).origin;
+  } catch {
+    return "an address that this process cannot read";
+  }
 }
 
 /** The latest closed ledger sequence of the network. */

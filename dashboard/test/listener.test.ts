@@ -13,10 +13,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   CACHE_CONTROL,
   CONTENT_SECURITY_POLICY,
-  LOOPBACK_HOST,
   MAX_BODY_BYTES,
   ROUTES,
 } from "../src/constants.js";
+import { LOOPBACK_HOST } from "@zkpor/sdk";
 import { openDashboard } from "../src/server.js";
 import { dashboard } from "./support.js";
 

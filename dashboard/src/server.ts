@@ -8,7 +8,8 @@
 
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
-import { LOOPBACK_HOST, MAX_BODY_BYTES } from "./constants.js";
+import { LOOPBACK_HOST } from "@zkpor/sdk";
+import { MAX_BODY_BYTES } from "./constants.js";
 import type { Dashboard, DashboardResponse } from "./routes.js";
 import { responseHeaders, route } from "./routes.js";
 

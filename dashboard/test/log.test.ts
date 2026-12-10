@@ -23,7 +23,7 @@ import { describe, expect, it } from "vitest";
 import { balanceCommitment, groupedDigits, parsePackage, toHex } from "@zkpor/sdk";
 import { afterTheProof } from "../src/attestation.js";
 import { ROUTES } from "../src/constants.js";
-import { LEVEL_OF_EVENT, endpointOrigin, openLog } from "../src/log.js";
+import { LEVEL_OF_EVENT, openLog } from "../src/log.js";
 import type { LogEvent } from "../src/log.js";
 import { route } from "../src/routes.js";
 import { RunStore } from "../src/runs.js";
@@ -204,23 +204,6 @@ describe("what a whole session writes to the log", () => {
     expect(written).not.toContain(salt);
     expect(written).not.toContain(balance);
     expect(written).not.toContain(groupedDigits(BigInt(balance)));
-  });
-});
-
-describe("the address of the endpoint", () => {
-  it("keeps the origin and drops what follows it", () => {
-    // Some endpoints carry a key in the path. An operator who logged "the
-    // endpoint" would publish it to every reader of the file.
-    expect(endpointOrigin("https://rpc.example.org/v1/aSecretToken?key=another")).toBe(
-      "https://rpc.example.org",
-    );
-    expect(endpointOrigin("https://user:password@rpc.example.org/path")).toBe(
-      "https://rpc.example.org",
-    );
-  });
-
-  it("states that it cannot read an address rather than repeating it", () => {
-    expect(endpointOrigin("not an address/aSecretToken")).not.toContain("aSecretToken");
   });
 });
 

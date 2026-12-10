@@ -54,6 +54,9 @@ The protocol does not establish every real liability:
 History uses persistent records, with storage lifetime and restoration requirements.
 Event retention does not limit that history.
 
+The [public explorer](explorer/README.md) shows the stored records of one asset at one registry.
+It needs no wallet and sends no transaction. Each chain value names its getter and the ledger of its read.
+
 ## Run the dispute demonstration
 
 Build the SDK and deploy the current verifier and registry before this command.
@@ -111,6 +114,7 @@ tools/recursion-gen/  off-circuit fold and witness generator
 tools/package/        the inclusion package format, the tree, the deployment records
 tools/inclusion-verify/ the customer check of one inclusion package
 sdk/                  the client library, the reserve consent flow, the customer check
+explorer/             the public read-only explorer of the registry records
 tools/gate/           end-to-end soundness gate and adversarial harness
 scripts/              toolchain setup, localnet, deploy, register, attest, verify
 fixtures/             test vectors and test-only inputs, never production data
@@ -272,7 +276,8 @@ result looks exactly like a verdict.
 The remedy is to remove the built directories and to let the caller build again.
 A missing file stops a run, and an old answer does not. The test script of the
 dashboard builds the client library before it runs, because the dashboard tests
-import that library and nothing else in the dashboard package builds it.
+import that library and nothing else in the dashboard package builds it. The test
+script of the explorer does the same for the same reason.
 
 The `soundness-gate` job runs on a self-hosted runner, because it needs the
 BN254 host functions, the real proving toolchain, and a Protocol 27 local
