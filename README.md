@@ -56,6 +56,9 @@ Event retention does not limit that history.
 
 The [public explorer](explorer/README.md) shows the stored records of one asset at one registry.
 It needs no wallet and sends no transaction. Each chain value names its getter and the ledger of its read.
+The public testnet instance is https://zkpor.hoodrun.io.
+A [synthetic testnet example](explorer/README.md#the-synthetic-testnet-example) has three attestations, a low reserve observation, and two disputes.
+A [live check](explorer/README.md#the-live-check) compares each page with the registry getters.
 
 ## Run the dispute demonstration
 

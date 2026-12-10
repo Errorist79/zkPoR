@@ -1,0 +1,38 @@
+# The systemd unit of the public explorer. install.sh copies it to
+# /etc/systemd/system. The process holds no key and writes no file, so the
+# unit gives it a read-only view of the system.
+[Unit]
+Description=zkPoR public read-only explorer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=zkpor-explorer
+Group=zkpor-explorer
+WorkingDirectory=/opt/zkpor-explorer
+EnvironmentFile=/etc/zkpor-explorer.env
+ExecStart=/usr/bin/node explorer/dist/main.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

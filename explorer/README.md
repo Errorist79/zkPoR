@@ -172,3 +172,83 @@ says that it is not a result.
   process under `style-src 'self'`.
 - The explorer does not verify a proof again. The registry verified the proof in
   the attestation transaction.
+
+## The synthetic testnet example
+
+`fixtures/explorer-example/testnet.json` names one synthetic asset on the
+newest testnet registry. Its reserves are balances of a synthetic token, and
+every value is test data. The asset has these records:
+
+- three attestations;
+- three reserve observations, of which the second is low;
+- one answered dispute and one dispute that stays open until its deadline.
+
+The file also holds the hash of each transaction that created a record.
+
+The public explorer shows the example at
+https://zkpor.hoodrun.io/registries/CAZP766ZNSUOW3G735AWI7ROBURGE6PENXQROVD2NZCDTSALQCZF4MPH/assets/CCIHUPFOLQRHT2IRCJWX5UCFOJ6DDK5QCZI7GYU2MRY4XKGKB7MIWCN5.
+
+Repeat the example with a new asset. The run proves two liability sets, so it
+needs the pinned proving toolchain of `scripts/setup.sh`:
+
+```sh
+npm run build --workspace sdk
+ZKPOR_NETWORK=testnet \
+ZKPOR_REGISTRY="<registry-id>" \
+ZKPOR_VERIFIER="<verifier-id>" \
+ZKPOR_DEMO_WORK=/absolute/path/to/new-directory \
+  bash scripts/explorer_example.sh
+```
+
+The script writes `public/explorer-example.json` in the work directory, in the
+same form as the fixture.
+
+## The live check
+
+The live check compares every page of one asset with the registry getters. It
+fetches the asset page, every list page, every entry page, the page after the
+last attestation, and each dispute that the example file names. It then reads
+the same records through the SDK and compares each `data` field.
+
+```sh
+npm run build --workspace sdk
+npm run build --workspace explorer
+ZKPOR_NETWORK=testnet ZKPOR_RPC_URL=https://soroban-testnet.stellar.org \
+  node explorer/dist/check-main.js https://zkpor.hoodrun.io fixtures/explorer-example/testnet.json
+```
+
+The command prints one line for each page. It exits 0 when every page equals
+the getters. It exits 1 when a page differs or a read fails, and 2 for a usage
+error. Any account can record an observation at any time, so the check reads a
+page that differs a second time before it reports the page.
+
+The `explorer-live` workflow runs the same command every day against the public
+explorer.
+
+## Deploy it
+
+`explorer/deploy/install.sh` installs or updates the explorer on one Linux host
+with nginx, certbot, Node 22, and git. First, point a DNS record of the public
+host at the machine. The host must be a name that you control. Then run:
+
+```sh
+sudo bash explorer/deploy/install.sh <public-host> <git-ref>
+```
+
+The public explorer at https://zkpor.hoodrun.io runs from this script.
+
+The script does these steps:
+
+1. It clones the repository into `/opt/zkpor-explorer` at the given ref and
+   builds the SDK and the explorer.
+2. It writes `/etc/zkpor-explorer.env` with the testnet endpoint, if the file
+   does not exist.
+3. It installs `explorer/deploy/zkpor-explorer.service`, which runs the
+   explorer as the unprivileged user `zkpor-explorer` on `127.0.0.1:7979`.
+4. It gets a Let's Encrypt certificate for the host, and adds a certbot hook
+   that reloads nginx after each renewal.
+5. It installs `explorer/deploy/nginx.conf`. The site redirects HTTP to HTTPS
+   and limits each client address to 4 requests each second with a burst
+   of 20.
+
+Run the script again to update the explorer to another ref.

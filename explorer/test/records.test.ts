@@ -20,7 +20,7 @@ import {
   observationsPath,
 } from "../src/paths.js";
 import type { FakeAsset, FakeEndpoint } from "./fake-registry.js";
-import { fieldsOf, single } from "./fields.js";
+import { fieldsOf, single } from "../src/fields.js";
 import {
   ASSET,
   AUTHORITY,
