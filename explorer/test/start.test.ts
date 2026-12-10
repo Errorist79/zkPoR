@@ -62,7 +62,7 @@ describe("the explorer process", () => {
         });
         child.once("exit", (code) => reject(new Error(`the process exited with ${String(code)}`)));
       });
-      const target = new URL(assetPath(REGISTRY, ASSET).slice(1), address);
+      const target = new URL(assetPath({ registry: REGISTRY, asset: ASSET }).slice(1), address);
       const answer = await fetch(target);
       expect(answer.status).toBe(200);
       expect(await answer.text()).toContain(ASSET);

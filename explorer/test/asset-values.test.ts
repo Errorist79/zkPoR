@@ -37,7 +37,7 @@ async function pageOf(asset: FakeAsset = registeredAsset(), prepare: (endpoint: 
   const { endpoint, get } = await explorerAgainst(registries(asset));
   opened.push(endpoint);
   prepare(endpoint);
-  const answer = await get(assetPath(REGISTRY, ASSET));
+  const answer = await get(assetPath({ registry: REGISTRY, asset: ASSET }));
   return { answer, markup: answer.body, fields: fieldsOf(answer.body), endpoint };
 }
 
@@ -191,7 +191,7 @@ describe("the unavailable states of the asset page", () => {
   it("shows the observations as unavailable on a registry without stored observations", async () => {
     const { endpoint, get } = await explorerAgainst(registries());
     opened.push(endpoint);
-    const markup = (await get(assetPath(LEGACY_REGISTRY, ASSET))).body;
+    const markup = (await get(assetPath({ registry: LEGACY_REGISTRY, asset: ASSET }))).body;
     const section = textOf(sectionOf(markup, SECTION_IDS.observations));
     expect(section).toMatch(/Unavailable: .*MissingValue/);
     expect(section).not.toContain("holds no observation");

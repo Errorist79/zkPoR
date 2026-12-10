@@ -11,6 +11,7 @@ import type { Server, ServerResponse } from "node:http";
 import { Address, Networks, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import type {
   AssetRecord,
+  DisputeRecord,
   ObservationStatus,
   StoredAttestation,
   StoredReserveObservation,
@@ -23,6 +24,7 @@ export interface FakeAsset {
   readonly attestations: readonly StoredAttestation[];
   readonly observations: readonly StoredReserveObservation[];
   readonly status: ObservationStatus;
+  readonly disputes: readonly DisputeRecord[];
   /** A count that differs from the list, for a test of a contradiction. */
   readonly attestationCount?: bigint;
 }
@@ -120,6 +122,23 @@ function observationValue(value: StoredReserveObservation): xdr.ScVal {
   });
 }
 
+function disputeValue(value: DisputeRecord): xdr.ScVal {
+  return struct({
+    burned_bond: i128(value.burnedBond),
+    closed_ledger: u32(value.closedLedger),
+    deadline: u32(value.deadline),
+    disputer: address(value.disputer),
+    identifier: u256(value.identifier),
+    opened_ledger: u32(value.openedLedger),
+    origin:
+      value.origin.kind === "inclusion"
+        ? variant("Inclusion", u64(value.origin.attestationId))
+        : variant("Email", u64(value.origin.keyId)),
+    status: variant(value.status),
+    target_id: u64(value.targetId),
+  });
+}
+
 /** The answer of one getter: a value, or the text of a host error. */
 function getter(chain: FakeChain, contract: string, method: string, args: readonly unknown[]): xdr.ScVal | string {
   const registry = chain.registries[contract];
@@ -129,7 +148,7 @@ function getter(chain: FakeChain, contract: string, method: string, args: readon
   if (registry.legacy === true && (method === "observation_status" || method === "get_observation")) {
     return "HostError: Error(WasmVm, MissingValue)";
   }
-  const [assetArg, idArg] = args;
+  const [assetArg, idArg, identifierArg] = args;
   const asset = typeof assetArg === "string" ? registry.assets[assetArg] : undefined;
   const id = typeof idArg === "bigint" ? idArg : undefined;
   switch (method) {
@@ -153,6 +172,12 @@ function getter(chain: FakeChain, contract: string, method: string, args: readon
     case "get_observation": {
       const found = asset?.observations.find((each) => each.observationId === id);
       return found === undefined ? "HostError: Error(Contract, #34)" : observationValue(found);
+    }
+    case "get_dispute": {
+      // The registry keys a dispute by the asset, the target, and the
+      // identifier, and it does not check the asset first.
+      const found = asset?.disputes.find((each) => each.targetId === id && each.identifier === identifierArg);
+      return found === undefined ? "HostError: Error(Contract, #27)" : disputeValue(found);
     }
     default:
       return "HostError: Error(WasmVm, MissingValue)";

@@ -8,6 +8,7 @@
 
 import type {
   AssetRecord,
+  DisputeRecord,
   Generation,
   ObservationStatus,
   StoredAttestation,
@@ -76,12 +77,39 @@ export interface ObservationSummary {
   readonly firstLow: NamedRead<StoredReserveObservation> | undefined;
 }
 
-/** Everything that the page of one registered asset shows. */
-export interface AssetView {
+/** What every record page names: the checked network, the registry, and the asset. */
+export interface RecordContext {
   readonly network: NetworkIdentity;
   readonly registry: RegistryIdentity;
   readonly asset: string;
+}
+
+/** Everything that the page of one registered asset shows. */
+export interface AssetView extends RecordContext {
   readonly entry: { readonly value: AssetRecord; readonly ledger: number };
   readonly attestations: AttestationSummary;
   readonly observations: ObservationSummary;
+}
+
+/** One page of stored entries, from the first identifier of the page. */
+export interface EntriesView<T> extends RecordContext {
+  /** The count that the range read fixed before it read the records. */
+  readonly count: bigint;
+  readonly from: bigint;
+  readonly entries: readonly T[];
+  /** The ledger of the last simulation of the range read. */
+  readonly ledger: number;
+}
+
+/** One stored entry, with the count of its kind. */
+export interface EntryView<T> extends RecordContext {
+  readonly count: bigint;
+  readonly value: T;
+  readonly ledger: number;
+}
+
+/** One dispute that the registry holds under its exact key. */
+export interface DisputeView extends RecordContext {
+  readonly dispute: DisputeRecord;
+  readonly ledger: number;
 }
