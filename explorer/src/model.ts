@@ -24,7 +24,21 @@ import type {
 export type Read<T> =
   | { readonly kind: "available"; readonly value: T; readonly ledger: number }
   | { readonly kind: "absent"; readonly ledger: number }
-  | { readonly kind: "unavailable"; readonly reason: string };
+  | Unavailable;
+
+/** A read that gave no answer. */
+export interface Unavailable {
+  readonly kind: "unavailable";
+  readonly reason: string;
+}
+
+/**
+ * The read of a record that an earlier read named.
+ *
+ * An absent answer contradicts the earlier read, so the adapter turns it into
+ * an unavailable read, and this type has no absent case.
+ */
+export type NamedRead<T> = Exclude<Read<T>, { kind: "absent" }>;
 
 /** The network that the endpoint serves, checked against the configured one. */
 export interface NetworkIdentity {
@@ -48,18 +62,18 @@ export interface RegistryIdentity {
 
 /** The attestation record of one asset: the count and the latest entry. */
 export interface AttestationSummary {
-  readonly count: Read<bigint>;
+  readonly count: NamedRead<bigint>;
   /** Nothing when the count is zero or did not read. */
-  readonly latest: Read<StoredAttestation> | undefined;
+  readonly latest: NamedRead<StoredAttestation> | undefined;
 }
 
 /** The observation record of one asset: the status, the latest entry, and the first low entry. */
 export interface ObservationSummary {
-  readonly status: Read<ObservationStatus>;
+  readonly status: NamedRead<ObservationStatus>;
   /** Nothing when the count is zero or the status did not read. */
-  readonly latest: Read<StoredReserveObservation> | undefined;
+  readonly latest: NamedRead<StoredReserveObservation> | undefined;
   /** Nothing when no observation fell low or the status did not read. */
-  readonly firstLow: Read<StoredReserveObservation> | undefined;
+  readonly firstLow: NamedRead<StoredReserveObservation> | undefined;
 }
 
 /** Everything that the page of one registered asset shows. */

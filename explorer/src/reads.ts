@@ -23,6 +23,7 @@ import type { Log } from "./log.js";
 import type {
   AssetView,
   AttestationSummary,
+  NamedRead,
   NetworkIdentity,
   ObservationSummary,
   Read,
@@ -137,7 +138,7 @@ async function ledgered<T>(
  * An absent answer here contradicts the earlier read, so it is a failure and
  * not an empty record.
  */
-function required<T>(read: Read<T>, contradiction: string): Read<T> {
+function required<T>(read: Read<T>, contradiction: string): NamedRead<T> {
   return read.kind === "absent" ? { kind: "unavailable", reason: contradiction } : read;
 }
 

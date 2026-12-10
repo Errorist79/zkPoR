@@ -40,6 +40,49 @@ A reverse proxy on the same machine publishes it.
 A registry and an asset are contract addresses in their canonical form.
 Each record has one URL, so a link stays valid.
 
+## The asset page
+
+The page has these sections:
+
+- **Latest accepted attestation.** The entry with the highest ID, with these
+  values:
+  - the total liabilities and the reserve sum;
+  - the snapshot ledger and the ledger of the reserve read;
+  - the liabilities root and the context hash.
+
+  The page compares the two numbers of that one record and says so. It states
+  whether the solvency claim is current, lapsed, or stopped by a reserve change
+  at the ledger of the read.
+- **Ledger line.** The record ledgers in order, up to the ledger of the read.
+  Each record states how many ledgers before the read it lies.
+- **Reserve observations.** The count, the latest observation, and the first
+  low observation. Each observation shows these values:
+  - the observed sum and the observed ledger;
+  - the baseline attestation and the reserve set.
+
+  A low observation does not establish insolvency.
+- **Registration.** The authority, the tier, the reserve addresses, and the
+  reserve set hash.
+- **Network** and **Registry contract.** The network ID, the protocol version,
+  and the deployment record of the registry.
+
+Each chain value is a `data` element with the raw value and the name of the
+record field, for example
+`<data value="1000002" data-field="latest_attestation.total_liabilities">`. A
+program can compare the page with the getters without a parse of the display
+text.
+
+Each section shows one of these states:
+
+| state | what the page shows |
+|-------|---------------------|
+| the record exists | the values, the getter, and the ledger of the read |
+| the count is zero | a statement that the registry holds no record of that kind |
+| the read failed | "Unavailable" with the reason, and no value |
+| a count names a record that does not read | "Unavailable", because the two answers contradict each other |
+| the first low marker names an observation that is not low | "Unavailable" |
+| the registry generation has no stored observations | "Unavailable" for the observations, with the host error |
+
 ## Which registries it reads
 
 The explorer reads only a registry that its deployments file records for its
