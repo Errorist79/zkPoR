@@ -8,7 +8,7 @@
 
 import { afterEach, describe, expect, it } from "vitest";
 import { ATTESTATION_MAX_AGE_LEDGERS, groupedDigits } from "@zkpor/sdk";
-import { SECTION_IDS } from "../src/constants.js";
+import { SECTION_IDS, SUMMARY_ROWS } from "../src/constants.js";
 import { assetPath } from "../src/paths.js";
 import type { FakeAsset, FakeEndpoint } from "./fake-registry.js";
 import { fieldsOf, single } from "../src/fields.js";
@@ -123,6 +123,26 @@ describe("the values of the asset page", () => {
     expect(line).toContain(`L ${observed.observedLedger} Latest observation 3 ${before(observed.observedLedger)}`);
     expect(line).toMatch(/First low observation 2 .* Latest observation 3 .* L 6000000 This page read the registry now$/);
   });
+
+  it("shows the newest entries of each kind, newest first, with the values of their getters", async () => {
+    const attestations = Array.from({ length: SUMMARY_ROWS + 2 }, (_, index) => attestation(BigInt(index + 1)));
+    const observations = Array.from({ length: SUMMARY_ROWS + 2 }, (_, index) => observation(BigInt(index + 1)));
+    const newest = <T,>(entries: readonly T[]) => entries.slice(-SUMMARY_ROWS).reverse();
+    const { fields } = await pageOf(
+      registeredAsset({
+        attestations,
+        observations,
+        status: { observationCount: BigInt(observations.length), firstLowObservation: undefined },
+      }),
+    );
+    expect(fields.get("recent_attestation.attestation_id")).toEqual(newest(attestations).map((entry) => entry.attestationId.toString()));
+    expect(fields.get("recent_attestation.reserve_sum")).toEqual(newest(attestations).map((entry) => entry.reserveSum.toString()));
+    expect(fields.get("recent_attestation.total_liabilities")).toEqual(
+      newest(attestations).map((entry) => entry.totalLiabilities.toString()),
+    );
+    expect(fields.get("recent_observation.observation_id")).toEqual(newest(observations).map((entry) => entry.observationId.toString()));
+    expect(fields.get("recent_observation.observed_sum")).toEqual(newest(observations).map((entry) => entry.observedSum.toString()));
+  });
 });
 
 describe("the statements that the page makes from the values", () => {
@@ -139,11 +159,11 @@ describe("the statements that the page makes from the values", () => {
     const current = await pageOf(registeredAsset(), (endpoint) => {
       endpoint.chain.latestLedger = lastLedger;
     });
-    expect(textOf(sectionOf(current.markup, SECTION_IDS.attestation))).toContain(`Current through ledger ${lastLedger}`);
+    expect(textOf(sectionOf(current.markup, SECTION_IDS.claim))).toContain(`Current through ledger ${lastLedger}`);
     const lapsed = await pageOf(registeredAsset(), (endpoint) => {
       endpoint.chain.latestLedger = lastLedger + 1;
     });
-    expect(textOf(sectionOf(lapsed.markup, SECTION_IDS.attestation))).toContain(
+    expect(textOf(sectionOf(lapsed.markup, SECTION_IDS.claim))).toContain(
       `Lapsed. The age window ended at ledger ${lastLedger}.`,
     );
   });
@@ -153,7 +173,7 @@ describe("the statements that the page makes from the values", () => {
     const { markup } = await pageOf({ ...asset, record: { ...asset.record, attestation: undefined } }, (endpoint) => {
       endpoint.chain.latestLedger = attestation(2n).snapshotLedger + 1;
     });
-    const section = textOf(sectionOf(markup, SECTION_IDS.attestation));
+    const section = textOf(sectionOf(markup, SECTION_IDS.claim));
     expect(section).toContain("Not current. The authority changed the reserve set after this attestation");
     expect(section).not.toContain("Current through");
   });

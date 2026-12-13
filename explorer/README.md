@@ -43,6 +43,7 @@ A reverse proxy on the same machine publishes it.
 | `.../disputes` | the dispute lookup form |
 | `.../disputes?target={id}&identifier=0x...` | a redirect to the dispute page |
 | `.../attestations/{target}/disputes/{identifier}` | one dispute |
+| `/style.css`, `/fonts/geist.woff2`, `/fonts/geist-mono.woff2` | the stylesheet and the two font files; the query `v` names the content, so a browser keeps each file |
 
 In the table, `...` is the path of the asset page.
 
@@ -82,21 +83,33 @@ The page has these sections:
   - the snapshot ledger and the ledger of the reserve read;
   - the liabilities root and the context hash.
 
-  The page compares the two numbers of that one record and says so. It states
-  whether the solvency claim is current, lapsed, or stopped by a reserve change
-  at the ledger of the read.
+  The page compares the two numbers of that one record and says so.
+- **Solvency claim.** Whether the claim of the latest attestation is current,
+  lapsed, or stopped by a reserve change at the ledger of the read. A bar
+  shows the used share of the age window.
+- **Observation count.** The count, and how many of the newest observations
+  fell below their baseline.
+- **Reserves of the newest records.** A bar chart of the reserves of the
+  newest attestations and observations, in ledger order, at one scale from
+  zero. A dashed line marks the liabilities of the latest attestation.
 - **Ledger line.** The record ledgers in order, up to the ledger of the read.
   Each record states how many ledgers before the read it lies.
-- **Reserve observations.** The count, the latest observation, and the first
-  low observation. Each observation shows these values:
+- **Reserve observations.** The latest observation and the first low
+  observation. Each observation shows these values:
   - the observed sum and the observed ledger;
   - the baseline attestation and the reserve set.
 
   A low observation does not establish insolvency.
+- **Newest attestations** and **Newest reserve observations.** The five newest
+  entries of each kind, newest first. The list pages show every entry.
 - **Registration.** The authority, the tier, the reserve addresses, and the
   reserve set hash.
+- **Dispute lookup.** The form that opens one dispute by its exact key.
 - **Network** and **Registry contract.** The network ID, the protocol version,
   and the deployment record of the registry.
+
+Each newest entry costs one simulated read, so the asset page makes about
+twenty simulated reads.
 
 Each chain value is a `data` element with the raw value and the name of the
 record field, for example
@@ -167,9 +180,17 @@ says that it is not a result.
 
 ## Properties
 
-- Every page renders on the server and carries no script.
+- Every page renders on the server and carries no script. The charts are SVG
+  that the server draws.
 - Every answer carries `default-src 'none'`. The stylesheet comes from this
-  process under `style-src 'self'`.
+  process under `style-src 'self'`. The Geist and Geist Mono font files come
+  from this process under `font-src 'self'`. They are files of the pinned
+  packages `@fontsource-variable/geist` and `@fontsource-variable/geist-mono`
+  under the SIL Open Font License.
+- The icons are paths of Lucide under the ISC license. Six of them come from
+  the Feather project under the MIT license. The file
+  `explorer/src/views/icons.LICENSE` holds both notices. Each page carries the
+  icons once as SVG symbols.
 - The explorer does not verify a proof again. The registry verified the proof in
   the attestation transaction.
 

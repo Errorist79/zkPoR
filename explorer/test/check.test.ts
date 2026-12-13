@@ -97,6 +97,7 @@ describe("the live check", () => {
     );
     const problems = results.flatMap((result) => result.problems.map((problem) => `${result.path} ${problem}`));
     expect(problems).toEqual([
+      expect.stringMatching(/assets\/\w+ recent_attestation\.reserve_sum: the page shows \[2000002, 2000001\] and the getter returns \[2000002, 42\]/),
       expect.stringMatching(/attestations\?from=1 attestation\.reserve_sum: the page shows \[2000001, 2000002\] and the getter returns \[42, 2000002\]/),
       expect.stringMatching(/attestations\/1 attestation\.reserve_sum: the page shows \[2000001\] and the getter returns \[42\]/),
     ]);

@@ -26,7 +26,7 @@ import type {
   StoredAttestation,
   StoredReserveObservation,
 } from "@zkpor/sdk";
-import { ENTRY_PAGE_SIZE } from "./constants.js";
+import { ENTRY_PAGE_SIZE, SUMMARY_ROWS } from "./constants.js";
 import { fieldsOf } from "./fields.js";
 import type { AssetKey } from "./paths.js";
 import {
@@ -187,6 +187,15 @@ function pageIds(from: bigint, count: bigint): bigint[] {
   return ids;
 }
 
+/** The IDs of the summary rows of the asset page: the newest entries, newest first. */
+function summaryIds(count: bigint): bigint[] {
+  const ids: bigint[] = [];
+  for (let id = count; id >= 1n && id > count - BigInt(SUMMARY_ROWS); id -= 1n) {
+    ids.push(id);
+  }
+  return ids;
+}
+
 /** Checks every page of one asset. */
 export async function checkExplorer(input: CheckInput): Promise<PageResult[]> {
   const { key, config, server } = input;
@@ -232,6 +241,14 @@ export async function checkExplorer(input: CheckInput): Promise<PageResult[]> {
         )) {
           expected.set(name, value);
         }
+      }
+      for (const [name, value] of [
+        ...rows(await Promise.all(summaryIds(count).map(attestation)), (value) => attestationFields("recent_attestation", value)),
+        ...rows(await Promise.all(summaryIds(status.observationCount).map(observation)), (value) =>
+          observationFields("recent_observation", value),
+        ),
+      ]) {
+        expected.set(name, value);
       }
       return expected;
     }),

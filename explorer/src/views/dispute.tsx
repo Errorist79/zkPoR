@@ -9,15 +9,17 @@
 
 import type { DisputeRecord } from "@zkpor/sdk";
 import { QUERY_FIELDS, SECTION_IDS } from "../constants.js";
-import type { DisputeView } from "../model.js";
+import type { Chrome, DisputeView } from "../model.js";
 import type { AssetKey } from "../paths.js";
-import { assetPath, attestationPath, disputesPath } from "../paths.js";
+import { attestationPath, disputesPath } from "../paths.js";
+import { Icon } from "./icons.js";
 import { Layout } from "./layout.js";
-import { Field, Hash, Identifier, Quantity, ReadStamp } from "./parts.js";
+import { CardHead, Chip, Field, Hash, Identifier, Quantity, ReadStamp } from "./parts.js";
+import type { Tone } from "./parts.js";
 import { AssetNav, RecordHead, keyOf } from "./records.js";
 
 /** The statement that the explorer does not list disputes. */
-function NoListNote() {
+export function NoListNote() {
   return (
     <p className="note">
       The registry keeps no list of disputes. The explorer finds one dispute by its asset, its target attestation, and
@@ -29,7 +31,7 @@ function NoListNote() {
 /** The form that finds one dispute. It sends a GET request, so the result has a stable address. */
 export function DisputeLookupForm(input: { assetKey: AssetKey; target?: string | undefined; identifier?: string | undefined }) {
   return (
-    <form method="get" action={disputesPath(input.assetKey)}>
+    <form className="lookup-form" method="get" action={disputesPath(input.assetKey)}>
       <label>
         Target attestation ID
         <input
@@ -50,14 +52,17 @@ export function DisputeLookupForm(input: { assetKey: AssetKey; target?: string |
           defaultValue={input.identifier ?? ""}
         />
       </label>
-      <button type="submit">Find the dispute</button>
+      <button type="submit">
+        <Icon name="search" />
+        Find the dispute
+      </button>
     </form>
   );
 }
 
 /** The page of the lookup form, with the reason that the last lookup failed when there is one. */
 export function DisputeLookupPage(input: {
-  network: string;
+  chrome: Chrome;
   assetKey: AssetKey;
   reason?: string | undefined;
   target?: string | undefined;
@@ -65,22 +70,17 @@ export function DisputeLookupPage(input: {
 }) {
   const { assetKey } = input;
   return (
-    <Layout title={`Dispute lookup for ${assetKey.asset}`} network={input.network}>
-      <div className="page-head">
-        <h1>Dispute lookup</h1>
-        <p className="subject">
-          <a href={assetPath(assetKey)}>
-            <code>{assetKey.asset}</code>
-          </a>
-        </p>
-        <p className="muted">
-          At registry <code>{assetKey.registry}</code> on {input.network}
-        </p>
-      </div>
+    <Layout title={`Dispute lookup for ${assetKey.asset}`} chrome={input.chrome} scope={{ key: assetKey, current: "disputes" }}>
+      <RecordHead title="Dispute lookup" assetKey={assetKey} network={input.chrome.network} />
       <AssetNav assetKey={assetKey} current="disputes" />
-      <section id={SECTION_IDS.dispute}>
-        <h2>Find one dispute</h2>
-        {input.reason === undefined ? null : <p className="failure">{input.reason}</p>}
+      <section id={SECTION_IDS.dispute} className="card narrow">
+        <CardHead icon="dispute" title="Find one dispute" source="exact key only" />
+        {input.reason === undefined ? null : (
+          <p className="failure">
+            <Icon name="alert" />
+            <span>{input.reason}</span>
+          </p>
+        )}
         <DisputeLookupForm assetKey={assetKey} target={input.target} identifier={input.identifier} />
         <NoListNote />
       </section>
@@ -102,87 +102,109 @@ function statusStatement(dispute: DisputeRecord, ledger: number): string {
   }
 }
 
-export function DisputePage(input: { view: DisputeView }) {
+/** The tone of a dispute status: an answer is coverage, a resolution without an answer is a shortfall. */
+function statusTone(dispute: DisputeRecord, ledger: number): Tone {
+  switch (dispute.status) {
+    case "Open":
+      return ledger <= dispute.deadline ? "accent" : "low";
+    case "Answered":
+      return "reach";
+    case "OmissionProven":
+      return "short";
+  }
+}
+
+export function DisputePage(input: { view: DisputeView; chrome: Chrome }) {
   const { view } = input;
   const { dispute } = view;
   const assetKey = keyOf(view);
   return (
-    <Layout title={`Dispute of ${view.asset}`} network={view.network.name}>
+    <Layout
+      title={`Dispute of ${view.asset}`}
+      chrome={input.chrome}
+      scope={{ key: assetKey, current: "disputes" }}
+      status={{ network: view.network, registry: view.registry, ledger: view.ledger }}
+    >
       <RecordHead title="Dispute" assetKey={assetKey} network={view.network.name} readLedger={view.ledger} />
       <AssetNav assetKey={assetKey} current="disputes" />
-      <section id={SECTION_IDS.dispute} className="moment">
-        <header className="section-head">
-          <h2>
-            <Field name="dispute.status" raw={dispute.status}>
-              {dispute.status}
-            </Field>
-          </h2>
-          <ReadStamp ledger={view.ledger} call="get_dispute" />
-        </header>
-        <p className="lead">{statusStatement(dispute, view.ledger)}</p>
-        <dl>
-          <dt>Target attestation</dt>
-          <dd>
-            <a href={attestationPath(assetKey, dispute.targetId)}>
-              <Identifier name="dispute.target_id" value={dispute.targetId} />
-            </a>
-          </dd>
-          <dt>Identifier</dt>
-          <dd>
-            <Hash name="dispute.identifier" value={dispute.identifier} />
-          </dd>
-          <dt>Evidence</dt>
-          <dd>
-            {dispute.origin.kind === "inclusion" ? (
-              <>
-                Inclusion in{" "}
-                <a href={attestationPath(assetKey, dispute.origin.attestationId)}>
-                  <Field name="dispute.origin" raw={`inclusion:${dispute.origin.attestationId}`}>
-                    attestation {dispute.origin.attestationId.toString()}
-                  </Field>
-                </a>
-              </>
-            ) : (
-              <Field name="dispute.origin" raw={`email:${dispute.origin.keyId}`}>
-                A signed email under DKIM key {dispute.origin.keyId.toString()}
+      <div className="row split">
+        <section id={SECTION_IDS.dispute} className="card">
+          <CardHead
+            icon="dispute"
+            title={
+              <Chip tone={statusTone(dispute, view.ledger)}>
+                <Field name="dispute.status" raw={dispute.status}>
+                  {dispute.status}
+                </Field>
+              </Chip>
+            }
+            source={<ReadStamp ledger={view.ledger} call="get_dispute" />}
+          />
+          <p className="lead">{statusStatement(dispute, view.ledger)}</p>
+          <dl className="fields">
+            <dt>Target attestation</dt>
+            <dd>
+              <a className="pill mono" href={attestationPath(assetKey, dispute.targetId)}>
+                <Identifier name="dispute.target_id" value={dispute.targetId} />
+              </a>
+            </dd>
+            <dt>Identifier</dt>
+            <dd>
+              <Hash name="dispute.identifier" value={dispute.identifier} />
+            </dd>
+            <dt>Evidence</dt>
+            <dd>
+              {dispute.origin.kind === "inclusion" ? (
+                <>
+                  Inclusion in{" "}
+                  <a href={attestationPath(assetKey, dispute.origin.attestationId)}>
+                    <Field name="dispute.origin" raw={`inclusion:${dispute.origin.attestationId}`}>
+                      attestation {dispute.origin.attestationId.toString()}
+                    </Field>
+                  </a>
+                </>
+              ) : (
+                <Field name="dispute.origin" raw={`email:${dispute.origin.keyId}`}>
+                  A signed email under DKIM key {dispute.origin.keyId.toString()}
+                </Field>
+              )}
+            </dd>
+            <dt>Disputer</dt>
+            <dd>
+              <Field name="dispute.disputer" raw={dispute.disputer}>
+                <code>{dispute.disputer}</code>
               </Field>
-            )}
-          </dd>
-          <dt>Disputer</dt>
-          <dd>
-            <Field name="dispute.disputer" raw={dispute.disputer}>
-              <code>{dispute.disputer}</code>
-            </Field>
-          </dd>
-          <dt>Opened at ledger</dt>
-          <dd>
-            <Identifier name="dispute.opened_ledger" value={dispute.openedLedger} />
-          </dd>
-          <dt>Answer deadline ledger</dt>
-          <dd>
-            <Identifier name="dispute.deadline" value={dispute.deadline} />
-          </dd>
-          <dt>Closed at ledger</dt>
-          <dd>
-            {dispute.status === "Open" ? (
-              <Field name="dispute.closed_ledger" raw={String(dispute.closedLedger)}>
-                Not closed
-              </Field>
-            ) : (
-              <Identifier name="dispute.closed_ledger" value={dispute.closedLedger} />
-            )}
-          </dd>
-          <dt>Bond locked, in stroops</dt>
-          <dd>
-            <Quantity name="dispute.burned_bond" value={dispute.burnedBond} />
-          </dd>
-        </dl>
-      </section>
-      <section>
-        <h2>Find another dispute</h2>
-        <DisputeLookupForm assetKey={assetKey} />
-        <NoListNote />
-      </section>
+            </dd>
+            <dt>Opened at ledger</dt>
+            <dd className="mono">
+              <Identifier name="dispute.opened_ledger" value={dispute.openedLedger} />
+            </dd>
+            <dt>Answer deadline ledger</dt>
+            <dd className="mono">
+              <Identifier name="dispute.deadline" value={dispute.deadline} />
+            </dd>
+            <dt>Closed at ledger</dt>
+            <dd className="mono">
+              {dispute.status === "Open" ? (
+                <Field name="dispute.closed_ledger" raw={String(dispute.closedLedger)}>
+                  Not closed
+                </Field>
+              ) : (
+                <Identifier name="dispute.closed_ledger" value={dispute.closedLedger} />
+              )}
+            </dd>
+            <dt>Bond locked, in stroops</dt>
+            <dd className="mono">
+              <Quantity name="dispute.burned_bond" value={dispute.burnedBond} />
+            </dd>
+          </dl>
+        </section>
+        <section className="card">
+          <CardHead icon="search" title="Find another dispute" />
+          <DisputeLookupForm assetKey={assetKey} />
+          <NoListNote />
+        </section>
+      </div>
     </Layout>
   );
 }

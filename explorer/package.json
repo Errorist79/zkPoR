@@ -17,6 +17,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
     "@zkpor/sdk": "0.1.0",
     "react": "19.2.8",
     "react-dom": "19.2.8"

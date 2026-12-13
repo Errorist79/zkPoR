@@ -21,13 +21,15 @@ import {
   recordedRegistry,
 } from "./reads.js";
 import type { Outcome, Reader } from "./reads.js";
-import type { RegistryIdentity } from "./model.js";
+import { FONTS } from "./fonts.js";
+import type { Chrome, RegistryIdentity } from "./model.js";
 import { renderPage } from "./render.js";
 import { STYLESHEET } from "./style.js";
 import { AssetPage } from "./views/asset.js";
 import { DisputeLookupPage, DisputePage } from "./views/dispute.js";
 import { AttestationEntryPage, AttestationsPage, ObservationEntryPage, ObservationsPage } from "./views/entries.js";
 import { Home } from "./views/home.js";
+import type { AssetTab } from "./views/layout.js";
 import { Statement } from "./views/layout.js";
 
 /** One request, with the parts that a route reads. */
@@ -41,7 +43,8 @@ export interface ExplorerRequest {
 export interface ExplorerResponse {
   readonly status: number;
   readonly contentType: string;
-  readonly body: string;
+  /** The text of a page or a stylesheet, or the bytes of a font. */
+  readonly body: string | Uint8Array;
   /** The address of a redirect, which is always a path of this process. */
   readonly location?: string;
   /** What a cache may keep. An answer that names nothing is a page. */
@@ -71,22 +74,29 @@ export function responseHeaders(response: ExplorerResponse): Record<string, stri
   return headers;
 }
 
+/** What the frame of every page shows. It reads nothing from the network. */
+function chromeOf(reader: Reader): Chrome {
+  return {
+    network: reader.config.network,
+    newestFirst: generationsNewestFirst(reader.deploymentsText, reader.config.network),
+  };
+}
+
 function page(status: number, element: ReactElement): ExplorerResponse {
   return { status, contentType: HTML, body: renderPage(element) };
 }
 
 /** The redirect of the form on the home page, or the home page with the reason it refused. */
-function open(reader: Reader, query: URLSearchParams): ExplorerResponse {
-  const network = reader.config.network;
+function open(reader: Reader, chrome: Chrome, query: URLSearchParams): ExplorerResponse {
   const registry = (query.get(OPEN_FIELDS.registry) ?? "").trim();
   const asset = (query.get(OPEN_FIELDS.asset) ?? "").trim();
   const problem =
     contractAddressProblem("registry", registry) ??
     (recordedRegistry(reader, registry) === undefined
-      ? `the deployments file of this explorer records no registry ${registry} on ${network}`
+      ? `the deployments file of this explorer records no registry ${registry} on ${chrome.network}`
       : contractAddressProblem("asset", asset));
   if (problem !== undefined) {
-    return page(400, <Home network={network} newestFirst={generationsNewestFirst(reader.deploymentsText, network)} reason={problem} />);
+    return page(400, <Home chrome={chrome} reason={problem} />);
   }
   return seeOther(assetPath({ registry, asset }));
 }
@@ -95,18 +105,18 @@ function seeOther(location: string): ExplorerResponse {
   return { status: 303, contentType: "text/plain; charset=utf-8", body: `${location}\n`, location };
 }
 
-function refused(reader: Reader, title: string, reason: string, status: number): ExplorerResponse {
-  return page(status, <Statement kind="refused" title={title} network={reader.config.network} reason={reason} />);
+function refused(chrome: Chrome, title: string, reason: string, status: number): ExplorerResponse {
+  return page(status, <Statement kind="refused" title={title} chrome={chrome} reason={reason} />);
 }
 
 /** The registry record of a page, or the answer that refuses a registry the deployments file does not record. */
-function identityOf(reader: Reader, key: AssetKey): RegistryIdentity | ExplorerResponse {
+function identityOf(reader: Reader, chrome: Chrome, key: AssetKey): RegistryIdentity | ExplorerResponse {
   return (
     recordedRegistry(reader, key.registry) ??
     refused(
-      reader,
+      chrome,
       "Registry not recorded",
-      `The deployments file of this explorer records no registry ${key.registry} on ${reader.config.network}.`,
+      `The deployments file of this explorer records no registry ${key.registry} on ${chrome.network}.`,
       404,
     )
   );
@@ -120,13 +130,15 @@ function identityOf(reader: Reader, key: AssetKey): RegistryIdentity | ExplorerR
  */
 async function record<T>(
   reader: Reader,
+  chrome: Chrome,
   key: AssetKey,
+  tab: AssetTab,
   title: string,
   read: (identity: RegistryIdentity) => Promise<Outcome<T>>,
   render: (value: T) => ReactElement,
 ): Promise<ExplorerResponse> {
-  const network = reader.config.network;
-  const identity = identityOf(reader, key);
+  const identity = identityOf(reader, chrome, key);
+  const scope = { key, current: tab };
   if ("status" in identity) {
     return identity;
   }
@@ -135,21 +147,30 @@ async function record<T>(
     case "found":
       return page(200, render(outcome.value));
     case "unavailable":
-      return page(503, <Statement kind="unavailable" title={`${title} unavailable`} network={network} reason={outcome.reason} />);
+      return page(
+        503,
+        <Statement kind="unavailable" title={`${title} unavailable`} chrome={chrome} scope={scope} reason={outcome.reason} />,
+      );
     case "not-registered":
       return page(
         404,
         <Statement
           kind="absent"
           title="Asset not registered"
-          network={network}
+          chrome={chrome}
           reason={`The registry ${key.registry} held no entry for the asset ${key.asset} at ledger ${outcome.ledger}.`}
         />,
       );
     case "missing":
       return page(
         404,
-        <Statement kind="absent" title={`${title} not found`} network={network} reason={`${outcome.reason}, at ledger ${outcome.ledger}.`} />,
+        <Statement
+          kind="absent"
+          title={`${title} not found`}
+          chrome={chrome}
+          scope={scope}
+          reason={`${outcome.reason}, at ledger ${outcome.ledger}.`}
+        />,
       );
   }
 }
@@ -166,32 +187,25 @@ function fromOf(query: URLSearchParams): bigint | string | undefined {
  * With no query it shows the form. With a valid query it redirects to the
  * stable address of the dispute. It reads nothing from the network in any case.
  */
-function lookup(reader: Reader, key: AssetKey, query: URLSearchParams): ExplorerResponse {
+function lookup(reader: Reader, chrome: Chrome, key: AssetKey, query: URLSearchParams): ExplorerResponse {
   const targetText = query.get(QUERY_FIELDS.target)?.trim();
   const identifierText = query.get(QUERY_FIELDS.identifier)?.trim();
+  const identity = identityOf(reader, chrome, key);
+  if ("status" in identity) {
+    return identity;
+  }
   let reason: string | undefined;
   if (targetText !== undefined || identifierText !== undefined) {
     const target = recordId("target attestation ID", targetText ?? "");
     const identifier = typedIdentifier(identifierText ?? "");
     if (typeof target === "bigint" && typeof identifier === "bigint") {
-      const identity = identityOf(reader, key);
-      return "status" in identity ? identity : seeOther(disputePath(key, target, identifier));
+      return seeOther(disputePath(key, target, identifier));
     }
     reason = typeof target === "string" ? target : typeof identifier === "string" ? identifier : undefined;
   }
-  const identity = identityOf(reader, key);
-  if ("status" in identity) {
-    return identity;
-  }
   return page(
     reason === undefined ? 200 : 400,
-    <DisputeLookupPage
-      network={reader.config.network}
-      assetKey={key}
-      reason={reason}
-      target={targetText}
-      identifier={identifierText}
-    />,
+    <DisputeLookupPage chrome={chrome} assetKey={key} reason={reason} target={targetText} identifier={identifierText} />,
   );
 }
 
@@ -201,58 +215,57 @@ async function answer(
   query: URLSearchParams,
   reader: Reader,
 ): Promise<ExplorerResponse> {
-  const network = reader.config.network;
   if (!READ_METHODS.some((allowed) => allowed === method)) {
     return { status: 405, contentType: "text/plain; charset=utf-8", body: "The explorer is read-only.\n" };
   }
+  if (location.kind === "style") {
+    return { status: 200, contentType: "text/css; charset=utf-8", body: STYLESHEET, cacheControl: CACHE_CONTROL.asset };
+  }
+  if (location.kind === "font") {
+    return { status: 200, contentType: "font/woff2", body: FONTS[location.name].bytes, cacheControl: CACHE_CONTROL.asset };
+  }
+  const chrome = chromeOf(reader);
   switch (location.kind) {
     case "home":
-      return page(200, <Home network={network} newestFirst={generationsNewestFirst(reader.deploymentsText, network)} />);
-    case "style":
-      return {
-        status: 200,
-        contentType: "text/css; charset=utf-8",
-        body: STYLESHEET,
-        cacheControl: CACHE_CONTROL.stylesheet,
-      };
+      return page(200, <Home chrome={chrome} />);
     case "open":
-      return open(reader, query);
+      return open(reader, chrome, query);
     case "asset":
-      return record(reader, location, "Asset record", (identity) => readAssetView(reader, identity, location.asset), (view) => (
-        <AssetPage view={view} />
+      return record(reader, chrome, location, "asset", "Asset record", (identity) => readAssetView(reader, identity, location.asset), (view) => (
+        <AssetPage view={view} chrome={chrome} />
       ));
     case "attestations":
     case "observations": {
       const from = fromOf(query);
       if (typeof from === "string") {
-        return refused(reader, "Invalid page", `The page address is not valid: ${from}.`, 400);
+        return refused(chrome, "Invalid page", `The page address is not valid: ${from}.`, 400);
       }
       return location.kind === "attestations"
-        ? record(reader, location, "Attestation entries", (identity) =>
-            readAttestationEntries(reader, identity, location.asset, from), (view) => <AttestationsPage view={view} />)
-        : record(reader, location, "Observation entries", (identity) =>
-            readObservationEntries(reader, identity, location.asset, from), (view) => <ObservationsPage view={view} />);
+        ? record(reader, chrome, location, "attestations", "Attestation entries", (identity) =>
+            readAttestationEntries(reader, identity, location.asset, from), (view) => <AttestationsPage view={view} chrome={chrome} />)
+        : record(reader, chrome, location, "observations", "Observation entries", (identity) =>
+            readObservationEntries(reader, identity, location.asset, from), (view) => <ObservationsPage view={view} chrome={chrome} />);
     }
     case "attestation":
-      return record(reader, location, "Attestation", (identity) =>
-        readAttestationEntry(reader, identity, location.asset, location.id), (view) => <AttestationEntryPage view={view} />);
+      return record(reader, chrome, location, "attestations", "Attestation", (identity) =>
+        readAttestationEntry(reader, identity, location.asset, location.id), (view) => <AttestationEntryPage view={view} chrome={chrome} />);
     case "observation":
-      return record(reader, location, "Observation", (identity) =>
-        readObservationEntry(reader, identity, location.asset, location.id), (view) => <ObservationEntryPage view={view} />);
+      return record(reader, chrome, location, "observations", "Observation", (identity) =>
+        readObservationEntry(reader, identity, location.asset, location.id), (view) => <ObservationEntryPage view={view} chrome={chrome} />);
     case "disputes":
-      return lookup(reader, location, query);
+      return lookup(reader, chrome, location, query);
     case "dispute":
-      return record(reader, location, "Dispute", (identity) =>
-        readDispute(reader, identity, location.asset, location.target, location.identifier), (view) => <DisputePage view={view} />);
+      return record(reader, chrome, location, "disputes", "Dispute", (identity) =>
+        readDispute(reader, identity, location.asset, location.target, location.identifier), (view) => <DisputePage view={view} chrome={chrome} />);
     case "invalid":
       return page(
         400,
-        <Statement kind="refused" title="Invalid address" network={network} reason={`The address is not valid: ${location.reason}.`} />,
+        <Statement kind="refused" title="Invalid address" chrome={chrome} reason={`The address is not valid: ${location.reason}.`} />,
       );
     case "unknown":
       return page(
         404,
-        <Statement kind="refused" title="No such page" network={network} reason="The explorer has no page at this address." />,
+        <Statement kind="refused" title="No such page" chrome={chrome} reason="The explorer has no page at this address." />,
       );
   }
 }
@@ -282,7 +295,7 @@ export async function route(request: ExplorerRequest, reader: Reader): Promise<E
       <Statement
         kind="unavailable"
         title="Explorer failure"
-        network={reader.config.network}
+        chrome={chromeOf(reader)}
         reason="The explorer failed while it prepared this page."
       />,
     );
