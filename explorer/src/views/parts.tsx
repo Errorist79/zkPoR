@@ -9,6 +9,11 @@
 import type { ReactNode } from "react";
 import { groupedDigits, toHex } from "@zkpor/sdk";
 import type { Unavailable } from "../model.js";
+import { Icon } from "./icons.js";
+import type { IconName } from "./icons.js";
+
+/** The characters that a short identifier keeps at each end. */
+const SHORT_ID_ENDS = 4;
 
 /** The ledger stamp: the getter and the ledger of the simulation that produced a value. */
 export function ReadStamp(input: { ledger: number; call: string }) {
@@ -57,5 +62,58 @@ export function Hash(input: { name: string; value: bigint }) {
 
 /** The statement that a read gave no answer. It never reads as an empty record. */
 export function NoValue(input: { read: Unavailable }) {
-  return <p className="failure">Unavailable: {input.read.reason}. This is not a result.</p>;
+  return (
+    <p className="failure">
+      <Icon name="alert" />
+      <span>Unavailable: {input.read.reason}. This is not a result.</span>
+    </p>
+  );
+}
+
+/** The two ends of a long identifier. The full value stays in the title and in the link. */
+export function shortId(text: string): string {
+  return text.length <= SHORT_ID_ENDS * 2 + 3 ? text : `${text.slice(0, SHORT_ID_ENDS)} ••• ${text.slice(-SHORT_ID_ENDS)}`;
+}
+
+/** A long identifier as a pill with its two ends. */
+export function IdPill(input: { value: string }) {
+  return (
+    <span className="pill mono" title={input.value}>
+      {shortId(input.value)}
+    </span>
+  );
+}
+
+/** A ledger sequence as a pill. */
+export function LedgerPill(input: { children: ReactNode }) {
+  return (
+    <span className="pill mono">
+      <Icon name="ledger" />
+      {input.children}
+    </span>
+  );
+}
+
+/** The tone of a chip: each tone carries one meaning on every page. */
+export type Tone = "reach" | "short" | "low" | "neutral" | "accent";
+
+/** A short state, such as a dispute status or a claim state. */
+export function Chip(input: { tone: Tone; icon?: IconName | undefined; children: ReactNode }) {
+  return (
+    <span className={`chip ${input.tone}`}>
+      {input.icon === undefined ? null : <Icon name={input.icon} />}
+      {input.children}
+    </span>
+  );
+}
+
+/** The head of a card: an icon, a title, and the source of its values on the right. */
+export function CardHead(input: { icon: IconName; title: ReactNode; source?: ReactNode }) {
+  return (
+    <header className="card-head">
+      <Icon name={input.icon} />
+      <h2>{input.title}</h2>
+      {input.source === undefined ? null : <span className="source">{input.source}</span>}
+    </header>
+  );
 }

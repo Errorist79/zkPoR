@@ -7,8 +7,15 @@
  * path, because the parser accepts only the canonical text of each segment.
  */
 
+import { createHash } from "node:crypto";
 import { ADDRESS_TAG_CONTRACT, MAX_U64, PADDING_LEAF_ID, addressParts, inRange, toHex } from "@zkpor/sdk";
-import { CONTRACT_ADDRESS_LENGTH, QUERY_FIELDS, ROUTES } from "./constants.js";
+import { CONTENT_VERSION_LENGTH, CONTRACT_ADDRESS_LENGTH, FONT_FILES, QUERY_FIELDS, ROUTES } from "./constants.js";
+import type { FontName } from "./constants.js";
+
+/** True when a file name in a path names a font that the explorer serves. */
+function isFontName(name: string): name is FontName {
+  return Object.keys(FONT_FILES).some((key) => key === name);
+}
 
 /** One registry and one asset. Every record page names both. */
 export interface AssetKey {
@@ -20,6 +27,7 @@ export interface AssetKey {
 export type Location =
   | { readonly kind: "home" }
   | { readonly kind: "style" }
+  | { readonly kind: "font"; readonly name: FontName }
   | { readonly kind: "open" }
   | ({ readonly kind: "asset" } & AssetKey)
   | ({ readonly kind: "attestations" } & AssetKey)
@@ -91,6 +99,11 @@ function pathIdentifier(text: string): bigint | string {
   return typeof value === "bigint" && toHex(value) !== text
     ? `the dispute identifier in a path must be in the form ${toHex(value)}`
     : value;
+}
+
+/** The address of a file that this process serves, with the hash of its content in the query. */
+export function contentPath(path: string, content: string | Uint8Array): string {
+  return `${path}?v=${createHash("sha256").update(content).digest("hex").slice(0, CONTENT_VERSION_LENGTH)}`;
 }
 
 /** The path of the page of one asset at one registry. */
@@ -173,6 +186,10 @@ export function locate(path: string): Location {
   }
   if (path === ROUTES.open) {
     return { kind: "open" };
+  }
+  if (path.startsWith(ROUTES.fonts)) {
+    const name = path.slice(ROUTES.fonts.length);
+    return isFontName(name) ? { kind: "font", name } : { kind: "unknown" };
   }
   const [empty, registries, registry, assets, asset, ...rest] = path.split("/");
   if (

@@ -84,11 +84,30 @@ export interface RecordContext {
   readonly asset: string;
 }
 
+/**
+ * What the frame of every page shows: the configured network and the
+ * registries of the deployments file, newest first. The frame needs no read.
+ */
+export interface Chrome {
+  readonly network: string;
+  readonly newestFirst: readonly Generation[];
+}
+
+/**
+ * The newest entries of each kind, in ascending order of their identifiers.
+ * Nothing when the count is zero or did not read.
+ */
+export interface RecentEntries {
+  readonly attestations: NamedRead<readonly StoredAttestation[]> | undefined;
+  readonly observations: NamedRead<readonly StoredReserveObservation[]> | undefined;
+}
+
 /** Everything that the page of one registered asset shows. */
 export interface AssetView extends RecordContext {
   readonly entry: { readonly value: AssetRecord; readonly ledger: number };
   readonly attestations: AttestationSummary;
   readonly observations: ObservationSummary;
+  readonly recent: RecentEntries;
 }
 
 /** One page of stored entries, from the first identifier of the page. */

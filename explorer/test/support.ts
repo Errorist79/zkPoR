@@ -106,14 +106,26 @@ export function readerOf(endpoint: FakeEndpoint, log: Log = SILENT_LOG): Reader 
   return { server: openServer(config), config, readOptions: {}, deploymentsText: DEPLOYMENTS, log };
 }
 
+/** An answer whose body is text: a page, a stylesheet, or a redirect. */
+export type TextAnswer = ExplorerResponse & { readonly body: string };
+
+/** The answer with its body as text. A font answer carries bytes, and no test of a page expects one. */
+export function asText(answer: ExplorerResponse): TextAnswer {
+  const { body } = answer;
+  if (typeof body !== "string") {
+    throw new Error("the explorer answered bytes where the test expects text");
+  }
+  return { ...answer, body };
+}
+
 /** A fake endpoint and a function that answers one GET request through the routes. */
 export async function explorerAgainst(state: Record<string, FakeRegistryContract> = registries()): Promise<{
   endpoint: FakeEndpoint;
-  get: (target: string) => Promise<ExplorerResponse>;
+  get: (target: string) => Promise<TextAnswer>;
 }> {
   const endpoint = await startFakeRegistry(state);
   const reader = readerOf(endpoint);
-  return { endpoint, get: (target) => route({ method: "GET", target }, reader) };
+  return { endpoint, get: async (target) => asText(await route({ method: "GET", target }, reader)) };
 }
 
 /** The text of some markup, with the tags removed and the spaces joined. */

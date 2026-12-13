@@ -30,7 +30,7 @@ import type {
   StoredReadOptions,
   StoredReserveObservation,
 } from "@zkpor/sdk";
-import { ENTRY_PAGE_SIZE } from "./constants.js";
+import { ENTRY_PAGE_SIZE, SUMMARY_ROWS } from "./constants.js";
 import type { Log } from "./log.js";
 import type {
   AssetView,
@@ -262,10 +262,81 @@ export async function readAssetView(
     readAttestations(reader, address, asset),
     readObservations(reader, address, asset),
   ]);
+  const [recentAttestations, recentObservations] = await Promise.all([
+    readRecent(
+      reader,
+      address,
+      attestationKind(reader, address, asset),
+      attestations.count.kind === "available" ? attestations.count.value : undefined,
+      attestations.latest,
+    ),
+    readRecent(
+      reader,
+      address,
+      observationKind(reader, address, asset),
+      observations.status.kind === "available" ? observations.status.value.observationCount : undefined,
+      observations.latest,
+    ),
+  ]);
   return {
     kind: "found",
-    value: { ...context, entry: { value: entry.value, ledger: entry.ledger }, attestations, observations },
+    value: {
+      ...context,
+      entry: { value: entry.value, ledger: entry.ledger },
+      attestations,
+      observations,
+      recent: { attestations: recentAttestations, observations: recentObservations },
+    },
   };
+}
+
+/**
+ * The newest entries of one kind, up to the summary size, in ascending order.
+ *
+ * The identifiers come from the count of the same page, so a record that
+ * arrives after that read stays out of the summary. The latest entry is the
+ * read that the page already made, so only the earlier entries cost a read.
+ */
+async function readRecent<T>(
+  reader: Reader,
+  registry: string,
+  kind: EntryKind<T>,
+  count: bigint | undefined,
+  latest: NamedRead<T> | undefined,
+): Promise<NamedRead<readonly T[]> | undefined> {
+  if (count === undefined || latest === undefined) {
+    return undefined;
+  }
+  if (latest.kind === "unavailable") {
+    return latest;
+  }
+  const ids: bigint[] = [];
+  for (let id = newestStart(count, SUMMARY_ROWS); id < count; id += 1n) {
+    ids.push(id);
+  }
+  const earlier = await Promise.all(
+    ids.map(async (id) =>
+      required(
+        await ledgered(reader, kind.recordCall, registry, (options) => kind.record(id, options)),
+        `the ${kind.name} count names the missing record ${id}`,
+      ),
+    ),
+  );
+  const values: T[] = [];
+  let ledger = latest.ledger;
+  for (const read of earlier) {
+    if (read.kind === "unavailable") {
+      return read;
+    }
+    values.push(read.value);
+    ledger = Math.max(ledger, read.ledger);
+  }
+  return { kind: "available", value: [...values, latest.value], ledger };
+}
+
+/** The first identifier of the newest run of entries of this size. */
+function newestStart(count: bigint, size: number): bigint {
+  return count > BigInt(size) ? count - BigInt(size) + 1n : 1n;
 }
 
 /** How one kind of stored entry reads: its count, one record, and one bounded range. */
@@ -346,11 +417,10 @@ async function readEntries<T>(
   if (count.kind === "absent") {
     return { kind: "not-registered", ledger: count.ledger };
   }
-  const size = BigInt(ENTRY_PAGE_SIZE);
   if (from === undefined && count.value === 0n) {
     return { kind: "found", value: { ...context, count: 0n, from: 1n, entries: [], ledger: count.ledger } };
   }
-  const start = from ?? (count.value > size ? count.value - size + 1n : 1n);
+  const start = from ?? newestStart(count.value, ENTRY_PAGE_SIZE);
   if (start > count.value) {
     return {
       kind: "missing",

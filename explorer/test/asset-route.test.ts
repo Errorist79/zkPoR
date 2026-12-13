@@ -6,7 +6,8 @@
  */
 
 import { afterEach, describe, expect, it } from "vitest";
-import { CONTENT_SECURITY_POLICY, SECTION_IDS } from "../src/constants.js";
+import { CACHE_CONTROL, CONTENT_SECURITY_POLICY, SECTION_IDS } from "../src/constants.js";
+import { FONTS } from "../src/fonts.js";
 import { assetPath } from "../src/paths.js";
 import { readAssetView, recordedRegistry } from "../src/reads.js";
 import { responseHeaders, route } from "../src/routes.js";
@@ -63,6 +64,22 @@ describe("the page of a registered asset", () => {
     const answer = await get(assetPath({ registry: REGISTRY, asset: ASSET }));
     expect(responseHeaders(answer)["content-security-policy"]).toBe(CONTENT_SECURITY_POLICY);
     expect(answer.body).not.toContain("<script");
+    expect(answer.body).not.toMatch(/\sstyle=/);
+  });
+
+  it("serves each font file with its type and a cache that keeps it, and reads nothing", async () => {
+    const { endpoint } = await explorer();
+    for (const font of Object.values(FONTS)) {
+      const answer = await route({ method: "GET", target: font.path }, readerOf(endpoint));
+      expect(answer.status).toBe(200);
+      expect(responseHeaders(answer)["content-type"]).toBe("font/woff2");
+      expect(responseHeaders(answer)["cache-control"]).toBe(CACHE_CONTROL.asset);
+      expect(answer.body).toEqual(font.bytes);
+    }
+    for (const target of ["/fonts/other.woff2", "/fonts/geist.woff2/", "/fonts/geist.woff2/style.css", "/fonts/"]) {
+      expect((await route({ method: "GET", target }, readerOf(endpoint))).status).toBe(404);
+    }
+    expect(endpoint.calls).toEqual([]);
   });
 });
 
